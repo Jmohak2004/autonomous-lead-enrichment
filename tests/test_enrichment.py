@@ -13,10 +13,11 @@ from playwright.sync_api import sync_playwright
 from pydantic import ValidationError
 
 from lead_enrichment.__main__ import run_batch, write_results
-from lead_enrichment.crawl import Crawler, Source, first_party_url, normalize_domain, rank
+from lead_enrichment.crawl import Crawler, PageFailure, Source, first_party_url, normalize_domain, rank
 from lead_enrichment.extract import (
-    CONTEXT_CHARS, ExtractionFailure, ModelIntelligence, OllamaExtractor, OpenAIExtractor,
-    context_for_model, score, usage_for, verify,
+    CONTEXT_CHARS, ExtractionFailure, ModelDirectory, ModelIntelligence, ModelProfile,
+    OllamaExtractor, OpenAIExtractor,
+    add_public_contacts, context_for_model, score, usage_for, verify,
 )
 from lead_enrichment.models import Claim, Evidence, Intelligence, Issue, Leader, Result
 
@@ -70,6 +71,23 @@ class ExtractionTests(unittest.TestCase):
         self.assertEqual([], issues)
         self.assertEqual(url, checked.leadership[0].linkedin_url)
 
+    def test_does_not_attribute_customer_or_affiliate_titles_to_target(self):
+        company = HOME + "company"
+        sources = [
+            Source(HOME, "Customer A\nVP of Software Development"),
+            Source(company, "Contact B\nOther Company Founder"),
+        ]
+        data = no_data()
+        data.leadership = [
+            Leader(name="Customer A", title="VP of Software Development", linkedin_url=None,
+                   evidence=Evidence(url=HOME, quote=sources[0].text)),
+            Leader(name="Contact B", title="Other Company Founder", linkedin_url=None,
+                   evidence=Evidence(url=company, quote=sources[1].text)),
+        ]
+        checked, issues = verify(data, sources, "example.com")
+        self.assertEqual([], checked.leadership)
+        self.assertEqual(2, len(issues))
+
     def test_context_budget_preserves_later_pages(self):
         sources = [Source(f"{HOME}{i}", "contact@example.com\n" + "company\n" * 3000) for i in range(10)]
         selected = context_for_model(sources)
@@ -80,6 +98,15 @@ class ExtractionTests(unittest.TestCase):
     def test_usage_applies_cached_rate_and_does_not_invent_unknown_price(self):
         self.assertEqual(1.65, usage_for("gpt-4.1-mini", 500_000, 500_000, 1_000_000).estimated_cost_usd)
         self.assertIsNone(usage_for("custom-model", 100, 0, 50).estimated_cost_usd)
+
+    def test_contact_fallback_keeps_only_published_first_party_role_inboxes(self):
+        data = no_data()
+        add_public_contacts(data, [
+            Source(HOME, "Contact help@example.com or sales@mail.example.com.\n"
+                         "Ignore alba@example.com, hello@example.com.evil.org and help@other.com.")
+        ], "example.com")
+        self.assertEqual(["help@example.com", "sales@mail.example.com"],
+                         [claim.value for claim in data.contact_points])
 
     def test_model_request_uses_strict_schema_and_untrusted_page_input(self):
         client = Mock()
@@ -102,15 +129,21 @@ class ExtractionTests(unittest.TestCase):
         def reply(request):
             body = json.loads(request.content)
             self.assertEqual("/api/chat", request.url.path)
-            self.assertEqual(ModelIntelligence.model_json_schema(), body["format"])
             self.assertFalse(body["stream"])
-            return httpx.Response(200, json={
-                "message": {"content": json.dumps(
-                    no_data().model_dump() | {
-                        "company_overview": {"value": "Example builds a product. It serves teams.", "evidence_id": 1},
-                        "target_audience": {"value": "Developers", "evidence_id": 999},
+            if body["format"] == ModelProfile.model_json_schema():
+                record = {
+                    "company_overview": {
+                        "sentence_one": "Example builds a product.",
+                        "sentence_two": "It serves teams.",
+                        "evidence_id": 1,
                     },
-                )},
+                    "target_audience": {"value": "Developers", "evidence_id": 999},
+                }
+            else:
+                self.assertEqual(ModelDirectory.model_json_schema(), body["format"])
+                record = {"contact_points": [], "leadership": []}
+            return httpx.Response(200, json={
+                "message": {"content": json.dumps(record)},
                 "prompt_eval_count": 300, "eval_count": 22,
             })
 
@@ -120,7 +153,7 @@ class ExtractionTests(unittest.TestCase):
         self.assertEqual(Evidence(url=HOME, quote="Example"), result.company_overview.evidence)
         self.assertIsNone(result.target_audience)
         self.assertEqual("unverified_evidence", issues[0].code)
-        self.assertEqual((300, 22), (usage.input_tokens, usage.output_tokens))
+        self.assertEqual((600, 44), (usage.input_tokens, usage.output_tokens))
 
 
 class CrawlTests(unittest.TestCase):
@@ -152,6 +185,18 @@ class CrawlTests(unittest.TestCase):
         self.assertTrue(rules.can_fetch("LeadEnrichment", HOME))
         redirect.dispose.assert_called_once()
         rules_response.dispose.assert_called_once()
+
+    def test_challenged_homepage_does_not_trigger_fallback_requests(self):
+        crawler = Crawler(Mock(), max_pages=6, timeout_ms=1000)
+        sources, issues = [], []
+        with patch.object(crawler, "_robots_allow", return_value=True), patch.object(
+            crawler, "_read_page", side_effect=PageFailure("rate_limited", "HTTP 429"),
+        ) as read:
+            crawler._visit_pages(SimpleNamespace(url="https://www.example.com/"),
+                                 "example.com", sources, issues)
+        read.assert_called_once()
+        self.assertEqual([], sources)
+        self.assertEqual("rate_limited", issues[0].code)
 
     def test_browser_renders_javascript_discovers_links_and_recovers_from_404(self):
         pages = {

@@ -102,8 +102,10 @@ def first_party_url(raw: str, domain: str) -> str | None:
 
 def rank(url: str, label: str) -> int:
     segments = urlsplit(url).path.lower().strip("/").split("/")
+    if len(segments) > 1 and re.fullmatch(r"[a-z]{2}(?:-[a-z]{2})?", segments[0]):
+        return 0  # Avoid spending the budget on translations of discovered pages.
     score = max((TOPICS.get(segment, 0) for segment in segments), default=0)
-    if not score and label.lower().strip() in TOPICS:
+    if not score and len(segments) <= 2 and label.lower().strip() in TOPICS:
         score = TOPICS[label.lower().strip()]
     if not score or set(segments) & {"blog", "events", "changelog", "careers", "docs"}:
         return 0
@@ -190,8 +192,8 @@ class Crawler:
             except PageFailure as exc:
                 issues.append(Issue(url=url, code=exc.code, detail=str(exc)))
                 if exc.code in {"blocked", "rate_limited"}:
-                    paused_hosts.add(urlsplit(page.url).netloc or urlsplit(url).netloc)
-                    if url == root and not exc.was_redirected:
+                    paused_hosts.update((urlsplit(page.url).netloc, urlsplit(url).netloc))
+                    if url == root:
                         return
                 continue
             canonical = first_party_url(content.source.url, domain)
@@ -245,17 +247,16 @@ class Crawler:
         try:
             response = page.goto(url, wait_until="domcontentloaded")
             status = response.status if response else 0
-            redirected = bool(response and response.request.redirected_from)
             if not first_party_url(page.url, domain):
                 raise PageFailure("off_site", "Navigation left the company domain")
             if status == 429:
-                raise PageFailure("rate_limited", "HTTP 429; stopped requests to this host", redirected)
+                raise PageFailure("rate_limited", "HTTP 429; stopped requests to this host")
             if status in {401, 403, 451}:
-                raise PageFailure("blocked", f"HTTP {status}; no bypass attempted", redirected)
+                raise PageFailure("blocked", f"HTTP {status}; no bypass attempted")
             if not 200 <= status < 300:
                 raise PageFailure("http_error", f"HTTP {status}")
             if CHALLENGES.search(page.title()):
-                raise PageFailure("blocked", "Browser challenge; no bypass attempted", redirected)
+                raise PageFailure("blocked", "Browser challenge; no bypass attempted")
             try:
                 page.wait_for_function(
                     """() => {
@@ -272,7 +273,7 @@ class Crawler:
         except Error as exc:
             raise PageFailure("browser_error", "Chromium could not read the page") from exc
         if CHALLENGES.search(extracted["body"].strip()[:200]) and len(extracted["body"]) < 600:
-            raise PageFailure("blocked", "Browser challenge; no bypass attempted", redirected)
+            raise PageFailure("blocked", "Browser challenge; no bypass attempted")
         text = clean_text(extracted["body"], extracted["extra"])
         if not text:
             raise PageFailure("no_content", "No rendered text or contact links")
@@ -280,7 +281,6 @@ class Crawler:
 
 
 class PageFailure(Exception):
-    def __init__(self, code: str, detail: str, was_redirected: bool = False) -> None:
+    def __init__(self, code: str, detail: str) -> None:
         super().__init__(detail)
         self.code = code
-        self.was_redirected = was_redirected
