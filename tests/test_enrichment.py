@@ -17,7 +17,7 @@ from lead_enrichment.crawl import Crawler, PageFailure, Source, first_party_url,
 from lead_enrichment.extract import (
     CONTEXT_CHARS, ExtractionFailure, ModelDirectory, ModelIntelligence, ModelProfile,
     OllamaExtractor, OpenAIExtractor,
-    add_public_contacts, context_for_model, score, usage_for, verify,
+    add_public_contacts, add_public_leadership, context_for_model, score, usage_for, verify,
 )
 from lead_enrichment.models import Claim, Evidence, Intelligence, Issue, Leader, Result
 
@@ -107,6 +107,17 @@ class ExtractionTests(unittest.TestCase):
         ], "example.com")
         self.assertEqual(["help@example.com", "sales@mail.example.com"],
                          [claim.value for claim in data.contact_points])
+
+    def test_founder_card_fallback_requires_explicit_role_and_matching_profile(self):
+        data = no_data()
+        add_public_leadership(data, [
+            Source(HOME, "Avery Ally\nCo-Founder"),
+            Source(TEAM, "Connect with Ada — https://www.linkedin.com/in/adapark\n"
+                         "Ada Park\nCTO/Co-Founder\nAda Roy\nCTO/Co-Founder"),
+        ])
+        self.assertEqual(["Ada Park", "Ada Roy"], [leader.name for leader in data.leadership])
+        self.assertEqual("https://www.linkedin.com/in/adapark", data.leadership[0].linkedin_url)
+        self.assertIsNone(data.leadership[1].linkedin_url)
 
     def test_model_request_uses_strict_schema_and_untrusted_page_input(self):
         client = Mock()
