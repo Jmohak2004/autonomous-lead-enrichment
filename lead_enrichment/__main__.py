@@ -19,7 +19,7 @@ from pydantic import ValidationError
 
 from .crawl import Crawler, normalize_domain
 from .extract import ExtractionFailure, LeadExtractor, OllamaExtractor, OpenAIExtractor, score
-from .inputs import read_domains
+from .inputs import read_domains, unique_domains
 from .models import Issue, Result
 
 LOG = logging.getLogger("lead_enrichment")
@@ -137,7 +137,7 @@ def main() -> int:
             browser = playwright.chromium.launch(headless=True, channel=args.browser_channel)
             try:
                 crawler = Crawler(browser, max_pages=args.max_pages, timeout_ms=args.timeout_ms)
-                results = run_batch(args.domains, crawler, extractor)
+                results = run_batch(unique_domains(args.domains), crawler, extractor)
             finally:
                 browser.close()
         write_results(args.output, results)
