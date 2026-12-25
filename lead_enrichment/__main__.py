@@ -30,16 +30,23 @@ def failure(domain: str, issues: list[Issue], urls: list[str] | None = None) -> 
 
 
 def run_batch(domains: Sequence[str], crawler: Crawler, extractor: LeadExtractor,
-              *, checkpoint: Path | None = None, previous: Sequence[Result] = ()) -> list[Result]:
+              *, checkpoint: Path | None = None, previous: Sequence[Result] = (),
+              retries: Sequence[Result] = ()) -> list[Result]:
     results = list(previous)
+    outstanding = {row.domain: row for row in retries}
+
+    def record(row: Result) -> None:
+        results.append(row)
+        outstanding.pop(row.domain, None)
+        if checkpoint:
+            write_results(checkpoint, [*results, *outstanding.values()])
+
     for raw_domain in domains:
         LOG.info("Processing %s", raw_domain)
         try:
             domain = normalize_domain(raw_domain)
         except ValueError as exc:
-            results.append(failure(raw_domain, [Issue(url=None, code="invalid_domain", detail=str(exc))]))
-            if checkpoint:
-                write_results(checkpoint, results)
+            record(failure(raw_domain, [Issue(url=None, code="invalid_domain", detail=str(exc))]))
             continue
 
         sources, issues = [], []
@@ -66,9 +73,7 @@ def run_batch(domains: Sequence[str], crawler: Crawler, extractor: LeadExtractor
             issues.append(Issue(url=None, code=code, detail=detail))
             result = failure(domain, issues, [source.url for source in sources])
 
-        results.append(result)
-        if checkpoint:
-            write_results(checkpoint, results)
+        record(result)
         LOG.info("%s: %s, %d sources, confidence %.2f", domain, result.status,
                  len(result.source_urls), result.data_confidence_score)
         if result.usage:
@@ -105,16 +110,17 @@ def main() -> int:
             args.domains.extend(read_domains(args.input))
         except (OSError, ValueError, csv.Error) as exc:
             parser.error(str(exc))
-    saved = []
+    saved, retries = [], []
     if args.resume:
         try:
             for row in read_results(args.output):
                 if row.status == "failed":
-                    args.domains.append(row.domain)
+                    retries.append(row)
                 else:
                     saved.append(row)
         except (OSError, ValueError) as exc:
             parser.error(str(exc))
+    args.domains = [row.domain for row in retries] + args.domains
     if not args.domains and not saved:
         parser.error("Provide domains or --input")
     if args.timeout_ms <= 0:
@@ -143,7 +149,7 @@ def main() -> int:
             browser = playwright.chromium.launch(headless=True, channel=args.browser_channel)
             try:
                 crawler = Crawler(browser, max_pages=args.max_pages, timeout_ms=args.timeout_ms)
-                results = run_batch(pending, crawler, extractor, previous=saved,
+                results = run_batch(pending, crawler, extractor, previous=saved, retries=retries,
                                     checkpoint=args.output if args.checkpoint else None)
             finally:
                 browser.close()
