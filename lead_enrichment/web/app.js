@@ -9,15 +9,31 @@ let selected = visibleRows()[0];
 
 const badge = row => `<span class="pill ${esc(row.status)}">${esc(row.status)}</span>`;
 
+const index = new WeakMap();
+
+function searchable(row) {
+  if (!index.has(row)) {
+    const data = row.intelligence;
+    const fields = [row.domain, ...row.source_urls];
+    if (data) {
+      const claims = [data.company_overview, data.target_audience,
+        ...data.contact_points, ...data.leadership];
+      for (const item of claims.filter(Boolean)) {
+        fields.push(item.value, item.name, item.title, item.evidence.quote);
+      }
+    }
+    index.set(row, fields.join(' ').toLowerCase());
+  }
+  return index.get(row);
+}
+
 function visibleRows() {
   const term = $('query').value.trim().toLowerCase();
   const filter = $('filter').value;
   const matches = row => !filter || (filter === 'saved' && saved.has(row)) || filter === row.status ||
     (filter === 'email' && row.intelligence?.contact_points.length) ||
     (filter === 'gap' && !row.intelligence?.target_audience);
-  const result = rows.filter(matches).filter(row => !term || (row.domain + ' ' +
-    JSON.stringify(row.intelligence))
-    .toLowerCase().includes(term));
+  const result = rows.filter(row => matches(row) && (!term || searchable(row).includes(term)));
   if ($('sort').value === 'name') result.sort((a, b) => a.domain.localeCompare(b.domain));
   if ($('sort').value === 'coverage') {
     result.sort((a, b) => b.data_confidence_score - a.data_confidence_score);
@@ -33,14 +49,13 @@ function render() {
   const visible = visibleRows();
   $("print").disabled = $("csv").disabled = $("json").disabled = !visible.length;
   if (!visible.includes(selected)) selected = visible[0];
-  $('count').textContent = visible.length + ' shown';
-  metrics();
+  $('count').textContent = visible.length + ' shown · ' + saved.size + ' shortlisted';
   $('companies').innerHTML = visible.map((row, i) => `
     <button data-index="${i}" aria-pressed="${selected === row}">
       <span class="line"><b>${saved.has(row) ? '★ ' : ''}${esc(row.domain)}</b>${badge(row)}</span>
       <small>${percent(row.data_confidence_score)} coverage · ${row.source_urls.length} sources</small>
     </button>`).join('');
-  $('detail').innerHTML = selected ? profile(selected) : 'No matching leads. Try a broader search.';
+  $('detail').innerHTML = selected ? profile(selected) : 'No matching leads. Clear search or choose All leads.';
 
 }
 
@@ -200,6 +215,7 @@ function loadReport(text, label) {
     rows = data;
     selected = rows[0];
     saved.clear();
+    metrics();
     $('query').value = $('sort').value = $('filter').value = '';
     $('error').textContent = '';
     $('label').textContent = label;
