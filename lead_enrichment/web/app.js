@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id);
 const esc = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
   .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 const percent = n => Math.round(n * 100) + '%';
-let rows = JSON.parse($('report').textContent);
+let rows = [];
 const saved = new Set();
 let selected = visibleRows()[0];
 
@@ -51,7 +51,6 @@ $('companies').onclick = event => {
     render();
   }
 };
-render();
 
 function metrics() {
   const sum = fn => rows.reduce((total, row) => total + fn(row), 0);
@@ -173,3 +172,53 @@ $('csv').onclick = () => {
   download('csv', 'text/csv;charset=utf-8', '\uFEFF' +
     table.map(line => line.map(csvCell).join(',')).join('\r\n'));
 };
+
+function validRow(row) {
+  const string = value => typeof value === 'string';
+  const list = (values, check) => Array.isArray(values) && values.every(check);
+  const evidence = item => string(item?.evidence?.quote) && string(item.evidence.url);
+  const claim = item => evidence(item) && string(item.value);
+  const d = row?.intelligence;
+  const score = row?.data_confidence_score;
+  return string(row?.domain) && ['ok', 'partial', 'failed'].includes(row.status) &&
+    Number.isFinite(score) && score >= 0 && score <= 1 &&
+    list(row.source_urls, string) &&
+    list(row.issues, i => string(i?.code) && string(i.detail) && (i.url === null || string(i.url))) &&
+    (row.usage == null || (string(row.usage.model) &&
+      ['input_tokens', 'cached_input_tokens', 'output_tokens'].every(k => Number.isFinite(row.usage[k])) &&
+      (row.usage.estimated_cost_usd == null || Number.isFinite(row.usage.estimated_cost_usd)))) &&
+    (d === null ? row.status === 'failed' : d &&
+      [d.company_overview, d.target_audience].every(c => c === null || claim(c)) &&
+      list(d.contact_points, claim) && list(d.leadership, p =>
+        evidence(p) && string(p.name) && string(p.title) &&
+        (p.linkedin_url === null || string(p.linkedin_url))));
+}
+
+function loadReport(text, label) {
+  try {
+    const data = JSON.parse(text);
+    if (!Array.isArray(data) || !data.length || !data.every(validRow)) throw Error();
+    rows = data;
+    selected = rows[0];
+    saved.clear();
+    $('query').value = $('sort').value = $('filter').value = '';
+    $('error').textContent = '';
+    $('label').textContent = label;
+    render();
+  } catch {
+    $('error').textContent = 'Choose a nonempty JSON report from the enrichment CLI.';
+  }
+}
+
+$('load').onclick = () => $('file').click();
+$('file').onchange = async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  event.target.value = '';
+  try {
+    loadReport(await file.text(), file.name);
+  } catch {
+    $('error').textContent = 'Could not read the selected file.';
+  }
+};
+loadReport($('report').textContent, $('label').textContent);

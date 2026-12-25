@@ -5,9 +5,10 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>Trace · Lead intelligence</title>
 <style>{{style.css}}</style>
-<header><div class="wrap line"><strong class="brand">◩ Trace</strong><span id="label">{{label}}</span></div></header>
+<header><div class="wrap line"><strong class="brand">◩ Trace</strong><span id="label">{{label}}</span><button id="load">Open JSON</button><input hidden type="file" id="file" accept=".json"></div></header>
 <main class="wrap">
 <h1>Lead intelligence</h1>
+<p id="error" role="alert"></p>
 <div id="metrics"></div>
 <section id="controls" class="line"><input type="search" id="query" aria-label="Search leads" placeholder="Search companies, people, evidence…">
 <select id="filter" aria-label="Filter leads">
