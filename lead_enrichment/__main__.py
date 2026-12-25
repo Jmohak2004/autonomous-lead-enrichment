@@ -1,6 +1,7 @@
 """Command-line entry point for a batch of company domains."""
 
 import argparse
+import csv
 import json
 import logging
 import os
@@ -98,7 +99,7 @@ def main() -> int:
     load_dotenv()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("domains", nargs="*", help="Company domains (without https://)")
-    parser.add_argument("-i", "--input", type=Path, help="Domain list, one per line")
+    parser.add_argument("-i", "--input", type=Path, help="Text list or CSV with a domain column")
     parser.add_argument("-o", "--output", type=Path, default=Path("output.json"))
     parser.add_argument("--max-pages", type=int, choices=range(1, 11), default=6,
                         metavar="1–10", help="Maximum page attempts per company (default: 6)")
@@ -113,7 +114,7 @@ def main() -> int:
             if args.input.resolve() == args.output.resolve():
                 parser.error("Input and output must be different files")
             args.domains.extend(read_domains(args.input))
-        except (OSError, ValueError) as exc:
+        except (OSError, ValueError, csv.Error) as exc:
             parser.error(str(exc))
     if not args.domains:
         parser.error("Provide domains or --input")
