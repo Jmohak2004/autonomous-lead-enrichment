@@ -29,3 +29,10 @@ def write_results(output: Path, results: list[Result]) -> None:
     finally:
         if temporary is not None:
             temporary.unlink(missing_ok=True)
+
+
+def summary(rows: list[Result]) -> str:
+    counts = [f"{sum(r.status == key for r in rows)} {key}" for key in ("ok", "partial", "failed")]
+    coverage = sum(r.data_confidence_score for r in rows) / max(1, len(rows))
+    tokens = sum(r.usage.input_tokens + r.usage.output_tokens for r in rows if r.usage)
+    return f"{', '.join(counts)} | mean coverage {coverage:.0%} | {tokens:,} recorded tokens"

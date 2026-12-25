@@ -18,7 +18,7 @@ from pydantic import ValidationError
 from .crawl import Crawler, normalize_domain
 from .extract import DirectoryExtractor, ExtractionFailure, LeadExtractor, OllamaExtractor, OpenAIExtractor, score
 from .inputs import read_domains, unique_domains
-from .reports import read_results, write_results
+from .reports import read_results, summary, write_results
 from .models import Issue, Result
 
 LOG = logging.getLogger("lead_enrichment")
@@ -152,6 +152,7 @@ def main() -> int:
         LOG.error("Could not complete batch: %s", exc)
         return 2
 
+    LOG.info("%s", summary(results))
     LOG.info("Wrote %d records to %s", len(results), args.output)
     return 0 if any(result.status != "failed" for result in results) else 1
 
