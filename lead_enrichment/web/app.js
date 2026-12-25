@@ -14,11 +14,17 @@ function visibleRows() {
   const matches = row => !filter || filter === row.status ||
     (filter === 'email' && row.intelligence?.contact_points.length) ||
     (filter === 'gap' && !row.intelligence?.target_audience);
-  return rows.filter(matches).filter(row => !term || (row.domain + ' ' +
+  const result = rows.filter(matches).filter(row => !term || (row.domain + ' ' +
     JSON.stringify(row.intelligence))
     .toLowerCase().includes(term));
+  if ($('sort').value === 'name') result.sort((a, b) => a.domain.localeCompare(b.domain));
+  if ($('sort').value === 'coverage') {
+    result.sort((a, b) => b.data_confidence_score - a.data_confidence_score);
+  }
+  return result;
 }
 
+$('sort').onchange = render;
 $('filter').onchange = render;
 $('query').oninput = render;
 
