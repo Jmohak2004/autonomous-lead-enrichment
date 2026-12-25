@@ -1,8 +1,23 @@
-# Autonomous Lead Enrichment
+# Trace · Autonomous Lead Enrichment
 
-A Python CLI that turns company domains into evidence-backed lead records. It uses Playwright to render public pages and an LLM to extract the company overview, ideal customer profile (ICP), public contact emails, and key leadership. It records missing information instead of guessing.
+Trace turns public company pages into a reviewable shortlist. Inspect the source passage behind each finding, see what is missing and export the companies you want to research further.
 
-## Quick start
+**Open [demo.html](demo.html) locally** after cloning or downloading the file. It contains a saved snapshot of Postman, Supabase and Vapi. No installation, API key or network connection is needed to review the snapshot. External citations open online. See the [90-second presentation guide](PITCH.md).
+
+## Review a report
+
+Use **Open JSON** to replace the snapshot with a CLI report. Search includes people, inboxes, domains, source URLs and quotes. Sort by coverage, select a company and expand **View evidence**. Arrow keys, Home and End work in the company list. Summary cards describe the whole batch.
+
+Click **Shortlist** on each pick, choose **Shortlist** in the filter and clear search to export all picks. CSV and JSON export the visible rows in display order. JSON keeps the full evidence. **Print profile** includes the selected company's citations. Picks clear on reload or report replacement. Files stay in the browser during review. Shared HTML and JSON contain the underlying records, including contact data.
+
+Rebuild a portable report with Python 3.11+ using only the standard library.
+
+```sh
+python -m lead_enrichment.dashboard
+python -m lead_enrichment.dashboard output.json -o review.html
+```
+
+## Live enrichment
 
 Use Python 3.11 or newer.
 
@@ -14,6 +29,21 @@ python -m playwright install chromium
 ```
 
 On Linux, use `python -m playwright install --with-deps chromium` if system libraries are missing. To use an already installed Google Chrome instead, pass `--browser-channel chrome`.
+
+**Without a model**, scan public pages for literal role inboxes and explicit founder or executive cards. This mode leaves summaries and audiences blank, so successful results are partial. A live crawl requires internet access.
+
+```sh
+python -m lead_enrichment postman.com --provider directory --html dashboard.html
+```
+
+**Batch workflow** accepts a UTF-8 list with one domain per line and optional # comments, or a CSV with a domain column. Combine files with positional domains. Equivalent domain spellings are processed once.
+
+```sh
+python -m lead_enrichment -i examples/companies.csv --provider directory --checkpoint -o output.json --html dashboard.html
+python -m lead_enrichment -i examples/companies.csv --provider directory --resume --checkpoint -o output.json --html dashboard.html
+```
+
+Checkpoints replace the JSON after each company. Resume retains complete and partial rows and retries failures. Pass the original input again to include companies never reached. Use a new output path for a fresh run or a provider change. HTML is generated at completion. Use trusted public domains and review quotes before acting on any finding.
 
 **Local inference with Ollama (no API key):** install [Ollama](https://ollama.com/download) and start it (`ollama serve` if it is not already running).
 
@@ -51,7 +81,7 @@ python -m lead_enrichment postman.com supabase.com vapi.ai --provider openai -o 
 
 Exit code `0` means at least one company produced structured output; `1` means every company failed; `2` indicates a setup or output error. Inspect individual statuses to distinguish complete and partial findings.
 
-The checked-in [sample output](sample_output.json) comes from live crawls of the three assignment targets. Website content changes, so a new run may produce different findings.
+The checked-in [sample output](sample_output.json) comes from live crawls of the three demo companies. Website content changes, so a new run may produce different findings.
 
 ## Tests and deployment
 
@@ -59,6 +89,6 @@ The checked-in [sample output](sample_output.json) comes from live crawls of the
 python -m unittest discover -s tests -v
 ```
 
-The automated tests run a real headless browser against controlled fixtures, validate evidence and schema behavior, and exercise HTTP/LLM failure handling without a model key. [GitHub Actions](.github/workflows/tests.yml) runs them on pushes and pull requests. To deploy the CLI to another machine or a batch runner, clone this repository, follow the quick start, and run the same command there. No public server is required for this assignment.
+The automated tests run a real headless browser against controlled fixtures, validate evidence and schema behavior, and exercise HTTP/LLM failure handling without a model key. [GitHub Actions](.github/workflows/tests.yml) runs them on pushes and pull requests. To deploy the CLI to another machine or a batch runner, clone this repository, follow the quick start, and run the same command there. No public server is required for the dashboard.
 
 The crawler targets public, relevant first-party pages rather than mirroring an entire site. It does not scrape LinkedIn, solve CAPTCHAs, authenticate to sites, or guess missing contacts.
