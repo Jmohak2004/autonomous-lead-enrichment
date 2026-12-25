@@ -1,3 +1,4 @@
+from unittest.mock import Mock
 import tempfile
 import unittest
 from pathlib import Path
@@ -31,3 +32,21 @@ class WorkflowTests(unittest.TestCase):
         self.assertEqual([c.value for c in data.contact_points], ["hello@example.com"])
         self.assertEqual(data.leadership[0].evidence.quote, "Ada Park\nFounder")
         self.assertIsNone(data.company_overview)
+
+    def test_interrupted_retry(self):
+        from lead_enrichment.__main__ import failure, run_batch
+        from lead_enrichment.reports import read_results, summary
+
+        crawler = Mock()
+        crawler.crawl.side_effect = [([], []), KeyboardInterrupt()]
+        report = self.root / "results.json"
+        domains = ["one.com", "two.com"]
+        with self.assertRaises(KeyboardInterrupt):
+            run_batch(domains, crawler, DirectoryExtractor(), checkpoint=report,
+                      retries=[failure(d, []) for d in domains])
+        rows = read_results(report)
+        self.assertEqual([r.domain for r in rows], domains)
+        self.assertIn("2 failed", summary(rows))
+        report.write_text('[{"domain":"missing.com"}]')
+        with self.assertRaises(ValueError):
+            read_results(report)
