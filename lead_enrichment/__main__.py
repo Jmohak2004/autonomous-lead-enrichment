@@ -30,8 +30,8 @@ def failure(domain: str, issues: list[Issue], urls: list[str] | None = None) -> 
 
 
 def run_batch(domains: Sequence[str], crawler: Crawler, extractor: LeadExtractor,
-              *, checkpoint: Path | None = None) -> list[Result]:
-    results: list[Result] = []
+              *, checkpoint: Path | None = None, previous: Sequence[Result] = ()) -> list[Result]:
+    results = list(previous)
     for raw_domain in domains:
         LOG.info("Processing %s", raw_domain)
         try:
@@ -87,6 +87,8 @@ def main() -> int:
     parser.add_argument("domains", nargs="*", help="Company domains (without https://)")
     parser.add_argument("-i", "--input", type=Path, help="Text list or CSV with a domain column")
     parser.add_argument("-o", "--output", type=Path, default=Path("output.json"))
+    parser.add_argument("--resume", action="store_true",
+                        help="Reuse successful output rows and retry failures")
     parser.add_argument("--checkpoint", action="store_true", help="Save after each company")
     parser.add_argument("--max-pages", type=int, choices=range(1, 11), default=6,
                         metavar="1–10", help="Maximum page attempts per company (default: 6)")
@@ -103,10 +105,25 @@ def main() -> int:
             args.domains.extend(read_domains(args.input))
         except (OSError, ValueError, csv.Error) as exc:
             parser.error(str(exc))
-    if not args.domains:
+    saved = []
+    if args.resume:
+        try:
+            for row in read_results(args.output):
+                if row.status == "failed":
+                    args.domains.append(row.domain)
+                else:
+                    saved.append(row)
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
+    if not args.domains and not saved:
         parser.error("Provide domains or --input")
     if args.timeout_ms <= 0:
         parser.error("--timeout-ms must be positive")
+    completed = [row.domain for row in saved]
+    pending = unique_domains(completed + args.domains)[len(unique_domains(completed)):]
+    if not pending:
+        print("All companies already processed")
+        return 0
     if args.provider == "openai" and not os.getenv("OPENAI_API_KEY"):
         parser.error("Set OPENAI_API_KEY in the environment or .env")
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
@@ -126,7 +143,7 @@ def main() -> int:
             browser = playwright.chromium.launch(headless=True, channel=args.browser_channel)
             try:
                 crawler = Crawler(browser, max_pages=args.max_pages, timeout_ms=args.timeout_ms)
-                results = run_batch(unique_domains(args.domains), crawler, extractor,
+                results = run_batch(pending, crawler, extractor, previous=saved,
                                     checkpoint=args.output if args.checkpoint else None)
             finally:
                 browser.close()
