@@ -4,6 +4,7 @@ const esc = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt
   .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 const percent = n => Math.round(n * 100) + '%';
 let rows = JSON.parse($('report').textContent);
+const saved = new Set();
 let selected = visibleRows()[0];
 
 const badge = row => `<span class="pill ${esc(row.status)}">${esc(row.status)}</span>`;
@@ -11,7 +12,7 @@ const badge = row => `<span class="pill ${esc(row.status)}">${esc(row.status)}</
 function visibleRows() {
   const term = $('query').value.trim().toLowerCase();
   const filter = $('filter').value;
-  const matches = row => !filter || filter === row.status ||
+  const matches = row => !filter || (filter === 'saved' && saved.has(row)) || filter === row.status ||
     (filter === 'email' && row.intelligence?.contact_points.length) ||
     (filter === 'gap' && !row.intelligence?.target_audience);
   const result = rows.filter(matches).filter(row => !term || (row.domain + ' ' +
@@ -35,7 +36,7 @@ function render() {
   metrics();
   $('companies').innerHTML = visible.map((row, i) => `
     <button data-index="${i}" aria-pressed="${selected === row}">
-      <span class="line"><b>${esc(row.domain)}</b>${badge(row)}</span>
+      <span class="line"><b>${saved.has(row) ? '★ ' : ''}${esc(row.domain)}</b>${badge(row)}</span>
       <small>${percent(row.data_confidence_score)} coverage · ${row.source_urls.length} sources</small>
     </button>`).join('');
   $('detail').innerHTML = selected ? profile(selected) : 'No matching leads. Try a broader search.';
@@ -83,7 +84,8 @@ function profile(row) {
   const data = row.intelligence;
   const claim = (title, item) => `<h3>${title}</h3>${item
     ? esc(item.value) + evidence(item) : '<small>No supported finding</small>'}`;
-  return `<div class="line"><h2>${esc(row.domain)}</h2>${badge(row)}</div>
+  return `<div class="line"><h2>${esc(row.domain)}</h2>${badge(row)}
+    <button id="save" aria-pressed="${saved.has(row)}">${saved.has(row) ? '★ Shortlisted' : '☆ Shortlist'}</button></div>
     ${coverage(row)}
     ${audit(row)}
     ${usage(row.usage)}
@@ -134,3 +136,11 @@ function usage(stats) {
     ${Number(stats.output_tokens)} output ·
     ${cost == null ? 'Cost unavailable' : 'Estimated $' + Number(cost).toFixed(6)}</details>`;
 }
+
+$('detail').onclick = event => {
+  if (event.target.id !== 'save') return;
+  if (saved.has(selected)) saved.delete(selected);
+  else saved.add(selected);
+  render();
+  $('save')?.focus({preventScroll:true});
+};
