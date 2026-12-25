@@ -29,3 +29,7 @@ small,.muted {color:var(--muted);font-size:13px}
   .workspace {grid-template-columns:100%}
   nav {max-height:240px}
 }
+#metrics {display:grid;grid-template-columns:repeat(4,1fr);margin-bottom:22px}
+#metrics div {padding:16px 24px;border-left:1px solid var(--edge)}
+#metrics strong {display:block;font-size:27px;letter-spacing:-1px}
+@media(max-width:600px) {#metrics {grid-template-columns:1fr 1fr}}

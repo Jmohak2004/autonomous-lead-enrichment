@@ -9,6 +9,7 @@ let selected = rows[0];
 const badge = row => `<span class="pill ${esc(row.status)}">${esc(row.status)}</span>`;
 
 function render() {
+  metrics();
   $('companies').innerHTML = rows.map((row, i) => `
     <button data-index="${i}" aria-pressed="${selected === row}">
       <span class="line"><b>${esc(row.domain)}</b>${badge(row)}</span>
@@ -26,3 +27,15 @@ $('companies').onclick = event => {
   }
 };
 render();
+
+function metrics() {
+  const sum = fn => rows.reduce((total, row) => total + fn(row), 0);
+  const stats = [
+    ['Companies', rows.length],
+    ['Mean coverage', percent(sum(r => r.data_confidence_score) / (rows.length || 1))],
+    ['With email', rows.filter(r => r.intelligence?.contact_points.length).length],
+    ['Pages collected', sum(r => r.source_urls.length)]
+  ];
+  $('metrics').innerHTML = stats.map(([label, value]) =>
+    `<div><small>${label}</small><strong>${value}</strong></div>`).join('');
+}
