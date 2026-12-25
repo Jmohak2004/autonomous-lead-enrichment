@@ -37,3 +37,4 @@ h3 {font-size:16px;margin:24px 0 8px;border-top:1px solid var(--edge);padding-to
 details {margin-top:8px;font-size:14px}
 summary,a {color:var(--teal);font-weight:600}
 blockquote {margin:10px 0;padding:14px;background:#f2f7f6;white-space:pre-wrap;border-left:3px solid #70b7a6}
+.entry {padding:10px 0} .entry + .entry {border-top:1px dashed var(--edge)}

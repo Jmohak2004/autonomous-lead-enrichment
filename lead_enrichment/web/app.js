@@ -62,5 +62,11 @@ function profile(row) {
     ? esc(item.value) + evidence(item) : '<small>No supported finding</small>'}`;
   return `<div class="line"><h2>${esc(row.domain)}</h2>${badge(row)}</div>
     ${claim('Company overview', data?.company_overview)}
-    ${claim('Target audience', data?.target_audience)}`;
+    ${claim('Target audience', data?.target_audience)}${contacts(data?.contact_points)}`;
+}
+
+function contacts(items = []) {
+  return '<h3>Public email</h3>' + (items.map(item =>
+    `<div class="entry"><b>${esc(item.value)}</b>${evidence(item)}</div>`
+  ).join('') || '<small>No published address found</small>');
 }
