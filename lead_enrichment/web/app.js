@@ -62,6 +62,7 @@ function profile(row) {
     ? esc(item.value) + evidence(item) : '<small>No supported finding</small>'}`;
   return `<div class="line"><h2>${esc(row.domain)}</h2>${badge(row)}</div>
     ${coverage(row)}
+    ${audit(row)}
     ${claim('Company overview', data?.company_overview)}
     ${claim('Target audience', data?.target_audience)}${contacts(data?.contact_points)}${people(data?.leadership)}`;
 }
@@ -91,4 +92,12 @@ function coverage(row) {
     ${fields.map(([label, points, found]) =>
       `<div>${found ? '✓' : '–'} ${label} · ${found ? points : 0}/${points}</div>`).join('')}
     </details>`;
+}
+
+function audit(row) {
+  return `<details ${row.status === 'failed' ? 'open' : ''}>
+    <summary>${row.source_urls.length} sources · ${row.issues.length} issues</summary>
+    ${row.issues.map(issue => `<p><b>${esc(issue.code)}</b> · ${esc(issue.detail)}
+      ${issue.url ? link(issue.url) : ''}</p>`).join('')}
+    ${row.source_urls.map(url => `<div>${link(url)}</div>`).join('')}</details>`;
 }
