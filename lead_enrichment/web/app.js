@@ -4,25 +4,37 @@ const esc = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt
   .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 const percent = n => Math.round(n * 100) + '%';
 let rows = JSON.parse($('report').textContent);
-let selected = rows[0];
+let selected = visibleRows()[0];
 
 const badge = row => `<span class="pill ${esc(row.status)}">${esc(row.status)}</span>`;
 
+function visibleRows() {
+  const term = $('query').value.trim().toLowerCase();
+  return rows.filter(row => !term || (row.domain + ' ' +
+    JSON.stringify(row.intelligence))
+    .toLowerCase().includes(term));
+}
+
+$('query').oninput = render;
+
 function render() {
+  const visible = visibleRows();
+  if (!visible.includes(selected)) selected = visible[0];
+  $('count').textContent = visible.length + ' shown';
   metrics();
-  $('companies').innerHTML = rows.map((row, i) => `
+  $('companies').innerHTML = visible.map((row, i) => `
     <button data-index="${i}" aria-pressed="${selected === row}">
       <span class="line"><b>${esc(row.domain)}</b>${badge(row)}</span>
       <small>${percent(row.data_confidence_score)} coverage · ${row.source_urls.length} sources</small>
     </button>`).join('');
-  $('detail').innerHTML = selected ? profile(selected) : 'No leads';
+  $('detail').innerHTML = selected ? profile(selected) : 'No matching leads. Try a broader search.';
 
 }
 
 $('companies').onclick = event => {
   const button = event.target.closest('button');
   if (button) {
-    selected = rows[button.dataset.index];
+    selected = visibleRows()[button.dataset.index];
     render();
   }
 };
