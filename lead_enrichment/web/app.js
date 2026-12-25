@@ -31,7 +31,7 @@ $('query').oninput = render;
 
 function render() {
   const visible = visibleRows();
-  $("json").disabled = !visible.length;
+  $("csv").disabled = $("json").disabled = !visible.length;
   if (!visible.includes(selected)) selected = visible[0];
   $('count').textContent = visible.length + ' shown';
   metrics();
@@ -154,3 +154,22 @@ function download(extension, mime, text) {
   setTimeout(() => URL.revokeObjectURL(anchor.href), 30000);
 }
 $('json').onclick = () => download('json', 'application/json', JSON.stringify(visibleRows(), null, 2));
+
+function csvCell(value) {
+  let text = String(value ?? '');
+  if (/^\s*[=+@-]|^[\t\r\n]/.test(text)) text = "'" + text;
+  return '"' + text.replaceAll('"', '""') + '"';
+}
+
+$('csv').onclick = () => {
+  const table = [['domain', 'status', 'coverage', 'overview', 'audience', 'emails', 'leaders', 'sources']];
+  for (const row of visibleRows()) {
+    const d = row.intelligence;
+    table.push([row.domain, row.status, percent(row.data_confidence_score),
+      d?.company_overview?.value, d?.target_audience?.value,
+      d?.contact_points.map(c => c.value).join(' | '),
+      d?.leadership.map(p => p.name + ' · ' + p.title).join(' | '), row.source_urls.join(' | ')]);
+  }
+  download('csv', 'text/csv;charset=utf-8', '\uFEFF' +
+    table.map(line => line.map(csvCell).join(',')).join('\r\n'));
+};
