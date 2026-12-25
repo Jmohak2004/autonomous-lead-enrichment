@@ -6,12 +6,15 @@ const percent = n => Math.round(n * 100) + '%';
 let rows = JSON.parse($('report').textContent);
 let selected = rows[0];
 
+const badge = row => `<span class="pill ${esc(row.status)}">${esc(row.status)}</span>`;
+
 function render() {
   $('companies').innerHTML = rows.map((row, i) => `
     <button data-index="${i}" aria-pressed="${selected === row}">
-      <b>${esc(row.domain)}</b> ${percent(row.data_confidence_score)}
+      <span class="line"><b>${esc(row.domain)}</b>${badge(row)}</span>
+      <small>${percent(row.data_confidence_score)} coverage · ${row.source_urls.length} sources</small>
     </button>`).join('');
-  $('detail').innerHTML = selected ? `<h2>${esc(selected.domain)}</h2>
+  $('detail').innerHTML = selected ? `<div class="line"><h2>${esc(selected.domain)}</h2>${badge(selected)}</div><hr>
     ${esc(selected.intelligence?.company_overview?.value ?? 'Overview unavailable')}` : 'No leads';
 }
 
