@@ -61,6 +61,7 @@ function profile(row) {
   const claim = (title, item) => `<h3>${title}</h3>${item
     ? esc(item.value) + evidence(item) : '<small>No supported finding</small>'}`;
   return `<div class="line"><h2>${esc(row.domain)}</h2>${badge(row)}</div>
+    ${coverage(row)}
     ${claim('Company overview', data?.company_overview)}
     ${claim('Target audience', data?.target_audience)}${contacts(data?.contact_points)}${people(data?.leadership)}`;
 }
@@ -76,4 +77,18 @@ function people(items = []) {
     <div class="entry"><div class="line"><b>${esc(item.name)}</b>
       ${esc(item.title)} ${item.linkedin_url ? link(item.linkedin_url, 'LinkedIn') : ''}
     </div>${evidence(item)}</div>`).join('') || '<small>No supported leader found</small>');
+}
+
+function coverage(row) {
+  const d = row.intelligence;
+  const fields = [
+    ['Overview', 35, d?.company_overview], ['Audience', 25, d?.target_audience],
+    ['Email', 15, d?.contact_points.length], ['Leadership', 20, d?.leadership.length],
+    ['LinkedIn', 5, d?.leadership.some(p => p.linkedin_url)]
+  ];
+  return `<details class="coverage"><summary>${percent(row.data_confidence_score)} evidence coverage</summary>
+    <small>Points for available fields. Coverage does not predict accuracy or buying intent.</small>
+    ${fields.map(([label, points, found]) =>
+      `<div>${found ? '✓' : '–'} ${label} · ${found ? points : 0}/${points}</div>`).join('')}
+    </details>`;
 }
