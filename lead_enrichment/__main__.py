@@ -2,10 +2,8 @@
 
 import argparse
 import csv
-import json
 import logging
 import os
-import tempfile
 from collections.abc import Sequence
 from contextlib import ExitStack
 from pathlib import Path
@@ -20,6 +18,7 @@ from pydantic import ValidationError
 from .crawl import Crawler, normalize_domain
 from .extract import DirectoryExtractor, ExtractionFailure, LeadExtractor, OllamaExtractor, OpenAIExtractor, score
 from .inputs import read_domains, unique_domains
+from .reports import read_results, write_results
 from .models import Issue, Result
 
 LOG = logging.getLogger("lead_enrichment")
@@ -75,24 +74,6 @@ def run_batch(domains: Sequence[str], crawler: Crawler, extractor: LeadExtractor
         if result.status == "failed":
             LOG.warning("%s: %s", domain, result.issues[-1].detail)
     return results
-
-
-def write_results(output: Path, results: list[Result]) -> None:
-    """Replace the report only after the entire JSON file has been written."""
-    output.parent.mkdir(parents=True, exist_ok=True)
-    temporary = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="w", encoding="utf-8", dir=output.parent, delete=False,
-        ) as handle:
-            temporary = Path(handle.name)
-            json.dump([result.model_dump(mode="json") for result in results],
-                      handle, ensure_ascii=False, indent=2, allow_nan=False)
-            handle.write("\n")
-        temporary.replace(output)
-    finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
 
 
 def main() -> int:
