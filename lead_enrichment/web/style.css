@@ -33,3 +33,7 @@ small,.muted {color:var(--muted);font-size:13px}
 #metrics div {padding:16px 24px;border-left:1px solid var(--edge)}
 #metrics strong {display:block;font-size:27px;letter-spacing:-1px}
 @media(max-width:600px) {#metrics {grid-template-columns:1fr 1fr}}
+h3 {font-size:16px;margin:24px 0 8px;border-top:1px solid var(--edge);padding-top:18px}
+details {margin-top:8px;font-size:14px}
+summary,a {color:var(--teal);font-weight:600}
+blockquote {margin:10px 0;padding:14px;background:#f2f7f6;white-space:pre-wrap;border-left:3px solid #70b7a6}

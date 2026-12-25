@@ -15,8 +15,8 @@ function render() {
       <span class="line"><b>${esc(row.domain)}</b>${badge(row)}</span>
       <small>${percent(row.data_confidence_score)} coverage · ${row.source_urls.length} sources</small>
     </button>`).join('');
-  $('detail').innerHTML = selected ? `<div class="line"><h2>${esc(selected.domain)}</h2>${badge(selected)}</div><hr>
-    ${esc(selected.intelligence?.company_overview?.value ?? 'Overview unavailable')}` : 'No leads';
+  $('detail').innerHTML = selected ? profile(selected) : 'No leads';
+
 }
 
 $('companies').onclick = event => {
@@ -38,4 +38,29 @@ function metrics() {
   ];
   $('metrics').innerHTML = stats.map(([label, value]) =>
     `<div><small>${label}</small><strong>${value}</strong></div>`).join('');
+}
+
+function link(url, label = url) {
+  try {
+    const target = new URL(url);
+    if (target.protocol === 'https:' && !target.username && !target.password) {
+      return `<a href="${esc(target.href)}" target="_blank" rel="noreferrer">${esc(label)} ↗</a>`;
+    }
+  } catch {}
+  return esc(label);
+}
+
+function evidence(claim) {
+  const {quote, url} = claim.evidence;
+  return `<details><summary>View evidence</summary>
+    <blockquote>${esc(quote)}</blockquote>${link(url)}</details>`;
+}
+
+function profile(row) {
+  const data = row.intelligence;
+  const claim = (title, item) => `<h3>${title}</h3>${item
+    ? esc(item.value) + evidence(item) : '<small>No supported finding</small>'}`;
+  return `<div class="line"><h2>${esc(row.domain)}</h2>${badge(row)}</div>
+    ${claim('Company overview', data?.company_overview)}
+    ${claim('Target audience', data?.target_audience)}`;
 }
