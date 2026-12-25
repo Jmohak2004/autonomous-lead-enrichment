@@ -47,8 +47,7 @@ function render() {
 $('companies').onclick = event => {
   const button = event.target.closest('button');
   if (button) {
-    selected = visibleRows()[button.dataset.index];
-    render();
+    selectRow(Number(button.dataset.index));
   }
 };
 
@@ -222,3 +221,21 @@ $('file').onchange = async event => {
   }
 };
 loadReport($('report').textContent, $('label').textContent);
+
+function selectRow(index) {
+  const row = visibleRows()[index];
+  if (!row) return;
+  selected = row;
+  render();
+  $('companies').children[index].focus({preventScroll:true});
+  $('companies').children[index].scrollIntoView({block:'nearest'});
+}
+
+$('companies').onkeydown = event => {
+  const index = Number(event.target.dataset.index);
+  const target = {ArrowDown:index + 1, ArrowUp:index - 1, Home:0, End:visibleRows().length - 1};
+  if (Object.hasOwn(target, event.key)) {
+    event.preventDefault();
+    selectRow(target[event.key]);
+  }
+};
