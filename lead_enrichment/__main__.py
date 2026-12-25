@@ -29,7 +29,8 @@ def failure(domain: str, issues: list[Issue], urls: list[str] | None = None) -> 
                   source_urls=urls or [], issues=issues, usage=None)
 
 
-def run_batch(domains: Sequence[str], crawler: Crawler, extractor: LeadExtractor) -> list[Result]:
+def run_batch(domains: Sequence[str], crawler: Crawler, extractor: LeadExtractor,
+              *, checkpoint: Path | None = None) -> list[Result]:
     results: list[Result] = []
     for raw_domain in domains:
         LOG.info("Processing %s", raw_domain)
@@ -37,6 +38,8 @@ def run_batch(domains: Sequence[str], crawler: Crawler, extractor: LeadExtractor
             domain = normalize_domain(raw_domain)
         except ValueError as exc:
             results.append(failure(raw_domain, [Issue(url=None, code="invalid_domain", detail=str(exc))]))
+            if checkpoint:
+                write_results(checkpoint, results)
             continue
 
         sources, issues = [], []
@@ -64,6 +67,8 @@ def run_batch(domains: Sequence[str], crawler: Crawler, extractor: LeadExtractor
             result = failure(domain, issues, [source.url for source in sources])
 
         results.append(result)
+        if checkpoint:
+            write_results(checkpoint, results)
         LOG.info("%s: %s, %d sources, confidence %.2f", domain, result.status,
                  len(result.source_urls), result.data_confidence_score)
         if result.usage:
@@ -82,6 +87,7 @@ def main() -> int:
     parser.add_argument("domains", nargs="*", help="Company domains (without https://)")
     parser.add_argument("-i", "--input", type=Path, help="Text list or CSV with a domain column")
     parser.add_argument("-o", "--output", type=Path, default=Path("output.json"))
+    parser.add_argument("--checkpoint", action="store_true", help="Save after each company")
     parser.add_argument("--max-pages", type=int, choices=range(1, 11), default=6,
                         metavar="1–10", help="Maximum page attempts per company (default: 6)")
     parser.add_argument("--timeout-ms", type=int, default=12_000, help="Page navigation timeout")
@@ -120,7 +126,8 @@ def main() -> int:
             browser = playwright.chromium.launch(headless=True, channel=args.browser_channel)
             try:
                 crawler = Crawler(browser, max_pages=args.max_pages, timeout_ms=args.timeout_ms)
-                results = run_batch(unique_domains(args.domains), crawler, extractor)
+                results = run_batch(unique_domains(args.domains), crawler, extractor,
+                                    checkpoint=args.output if args.checkpoint else None)
             finally:
                 browser.close()
         write_results(args.output, results)
