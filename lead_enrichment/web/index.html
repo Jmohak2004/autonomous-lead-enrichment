@@ -9,7 +9,13 @@
 <main class="wrap">
 <h1>Lead intelligence</h1>
 <div id="metrics"></div>
-<section id="controls" class="line"><input type="search" id="query" aria-label="Search leads" placeholder="Search companies, people, evidence…"><small id="count" role="status"></small></section>
+<section id="controls" class="line"><input type="search" id="query" aria-label="Search leads" placeholder="Search companies, people, evidence…">
+<select id="filter" aria-label="Filter leads">
+<option value="">All leads</option><option value="ok">Complete</option>
+<option value="partial">Partial</option><option value="failed">Failed</option>
+<option value="email">Has email</option><option value="gap">Missing audience</option>
+</select>
+<small id="count" role="status"></small></section>
 <div class="workspace"><nav aria-label="Companies" id="companies"></nav><article id="detail"></article></div>
 </main>
 <script type="application/json" id="report">{{data}}</script>

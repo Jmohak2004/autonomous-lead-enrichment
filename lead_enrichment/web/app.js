@@ -10,11 +10,16 @@ const badge = row => `<span class="pill ${esc(row.status)}">${esc(row.status)}</
 
 function visibleRows() {
   const term = $('query').value.trim().toLowerCase();
-  return rows.filter(row => !term || (row.domain + ' ' +
+  const filter = $('filter').value;
+  const matches = row => !filter || filter === row.status ||
+    (filter === 'email' && row.intelligence?.contact_points.length) ||
+    (filter === 'gap' && !row.intelligence?.target_audience);
+  return rows.filter(matches).filter(row => !term || (row.domain + ' ' +
     JSON.stringify(row.intelligence))
     .toLowerCase().includes(term));
 }
 
+$('filter').onchange = render;
 $('query').oninput = render;
 
 function render() {
