@@ -62,11 +62,18 @@ function profile(row) {
     ? esc(item.value) + evidence(item) : '<small>No supported finding</small>'}`;
   return `<div class="line"><h2>${esc(row.domain)}</h2>${badge(row)}</div>
     ${claim('Company overview', data?.company_overview)}
-    ${claim('Target audience', data?.target_audience)}${contacts(data?.contact_points)}`;
+    ${claim('Target audience', data?.target_audience)}${contacts(data?.contact_points)}${people(data?.leadership)}`;
 }
 
 function contacts(items = []) {
   return '<h3>Public email</h3>' + (items.map(item =>
     `<div class="entry"><b>${esc(item.value)}</b>${evidence(item)}</div>`
   ).join('') || '<small>No published address found</small>');
+}
+
+function people(items = []) {
+  return '<h3>Leadership</h3>' + (items.map(item => `
+    <div class="entry"><div class="line"><b>${esc(item.name)}</b>
+      ${esc(item.title)} ${item.linkedin_url ? link(item.linkedin_url, 'LinkedIn') : ''}
+    </div>${evidence(item)}</div>`).join('') || '<small>No supported leader found</small>');
 }
