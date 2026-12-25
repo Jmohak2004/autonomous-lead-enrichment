@@ -63,6 +63,7 @@ function profile(row) {
   return `<div class="line"><h2>${esc(row.domain)}</h2>${badge(row)}</div>
     ${coverage(row)}
     ${audit(row)}
+    ${usage(row.usage)}
     ${claim('Company overview', data?.company_overview)}
     ${claim('Target audience', data?.target_audience)}${contacts(data?.contact_points)}${people(data?.leadership)}`;
 }
@@ -100,4 +101,13 @@ function audit(row) {
     ${row.issues.map(issue => `<p><b>${esc(issue.code)}</b> · ${esc(issue.detail)}
       ${issue.url ? link(issue.url) : ''}</p>`).join('')}
     ${row.source_urls.map(url => `<div>${link(url)}</div>`).join('')}</details>`;
+}
+
+function usage(stats) {
+  if (!stats) return '';
+  const cost = stats.estimated_cost_usd;
+  return `<details><summary>Model usage · ${esc(stats.model)}</summary>
+    ${Number(stats.input_tokens)} input (${Number(stats.cached_input_tokens)} cached) ·
+    ${Number(stats.output_tokens)} output ·
+    ${cost == null ? 'Cost unavailable' : 'Estimated $' + Number(cost).toFixed(6)}</details>`;
 }
