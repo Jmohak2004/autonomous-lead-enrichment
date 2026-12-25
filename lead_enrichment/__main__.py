@@ -18,6 +18,7 @@ from pydantic import ValidationError
 
 from .crawl import Crawler, normalize_domain
 from .extract import ExtractionFailure, LeadExtractor, OllamaExtractor, OpenAIExtractor, score
+from .inputs import read_domains
 from .models import Issue, Result
 
 LOG = logging.getLogger("lead_enrichment")
@@ -96,7 +97,8 @@ def write_results(output: Path, results: list[Result]) -> None:
 def main() -> int:
     load_dotenv()
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("domains", nargs="+", help="Company domains (without https://)")
+    parser.add_argument("domains", nargs="*", help="Company domains (without https://)")
+    parser.add_argument("-i", "--input", type=Path, help="Domain list, one per line")
     parser.add_argument("-o", "--output", type=Path, default=Path("output.json"))
     parser.add_argument("--max-pages", type=int, choices=range(1, 11), default=6,
                         metavar="1–10", help="Maximum page attempts per company (default: 6)")
@@ -106,6 +108,15 @@ def main() -> int:
     parser.add_argument("--browser-channel", choices=["chromium", "chrome", "msedge"],
                         help="Use an installed browser channel instead of bundled Chromium")
     args = parser.parse_args()
+    if args.input:
+        try:
+            if args.input.resolve() == args.output.resolve():
+                parser.error("Input and output must be different files")
+            args.domains.extend(read_domains(args.input))
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
+    if not args.domains:
+        parser.error("Provide domains or --input")
     if args.timeout_ms <= 0:
         parser.error("--timeout-ms must be positive")
     if args.provider == "openai" and not os.getenv("OPENAI_API_KEY"):
