@@ -67,3 +67,25 @@ class DashboardTests(unittest.TestCase):
         self.page.set_input_files("#file", str(invalid))
         self.page.wait_for_selector("#error:not(:empty)")
         self.assertEqual(self.page.locator("nav button").count(), 3)
+
+    def test_report_content_is_inert(self):
+        item = json.loads(SAMPLE.read_text(encoding="utf8"))[0]
+        item["domain"] = '=1+1'
+        claim = item["intelligence"]["company_overview"]
+        claim["value"] = "</script><script>window.injected=true</script>"
+        claim["evidence"]["url"] = "javascript:alert(1)"
+        source = self.root / "input.json"
+        source.write_text(json.dumps([item]))
+        build(source, self.target)
+        self.page.reload()
+        self.assertIn(claim["value"], self.page.inner_text("article"))
+        self.assertFalse(self.page.evaluate("Boolean(window.injected)"))
+        self.assertEqual(self.page.locator('a[href^="javascript:"]').count(), 0)
+        self.assertEqual(list(csv.reader(self.download("csv").splitlines()))[1][0], "'=1+1")
+
+    def test_builder_protects_source(self):
+        path = self.root / "report.html"
+        path.write_text("[]")
+        with self.assertRaises(ValueError):
+            build(path, path)
+        self.assertEqual(path.read_text(), "[]")
