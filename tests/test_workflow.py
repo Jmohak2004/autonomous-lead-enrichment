@@ -1,0 +1,33 @@
+import tempfile
+import unittest
+from pathlib import Path
+
+from lead_enrichment.crawl import Source
+from lead_enrichment.extract import DirectoryExtractor
+from lead_enrichment.inputs import read_domains, unique_domains
+
+
+class WorkflowTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = Path(folder.name)
+
+    def test_input(self):
+        path = self.root / "batch.csv"
+        path.write_text('\ufeffName, Domain\n"A,B",WWW.Example.com\nC,\n', encoding="utf8")
+        other = self.root / "list.txt"
+        other.write_text("# Batch\nexample.com. # duplicate\nbad\n")
+        self.assertEqual(unique_domains(read_domains(path) + read_domains(other)),
+                         ["WWW.Example.com", "bad"])
+        path.write_text("Company\nExample")
+        with self.assertRaises(ValueError):
+            read_domains(path)
+
+    def test_directory(self):
+        page = Source("https://example.com/team", "Ada Park\nFounder\nhello@example.com sales@other.com")
+        data, usage, _ = DirectoryExtractor().extract("example.com", [page])
+        self.assertIsNone(usage)
+        self.assertEqual([c.value for c in data.contact_points], ["hello@example.com"])
+        self.assertEqual(data.leadership[0].evidence.quote, "Ada Park\nFounder")
+        self.assertIsNone(data.company_overview)
