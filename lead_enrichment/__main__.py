@@ -16,6 +16,7 @@ from playwright.sync_api import Error, sync_playwright
 from pydantic import ValidationError
 
 from .crawl import Crawler, normalize_domain
+from .dashboard import build
 from .extract import DirectoryExtractor, ExtractionFailure, LeadExtractor, OllamaExtractor, OpenAIExtractor, score
 from .inputs import read_domains, unique_domains
 from .reports import read_results, summary, write_results
@@ -92,6 +93,7 @@ def main() -> int:
     parser.add_argument("domains", nargs="*", help="Company domains (without https://)")
     parser.add_argument("-i", "--input", type=Path, help="Text list or CSV with a domain column")
     parser.add_argument("-o", "--output", type=Path, default=Path("output.json"))
+    parser.add_argument("--html", type=Path, help="Also generate a portable dashboard")
     parser.add_argument("--resume", action="store_true",
                         help="Reuse successful output rows and retry failures")
     parser.add_argument("--checkpoint", action="store_true", help="Save after each company")
@@ -103,6 +105,10 @@ def main() -> int:
     parser.add_argument("--browser-channel", choices=["chromium", "chrome", "msedge"],
                         help="Use an installed browser channel instead of bundled Chromium")
     args = parser.parse_args()
+    if args.html:
+        reserved = [path.resolve() for path in (args.input, args.output) if path]
+        if args.html.suffix.lower() != ".html" or args.html.resolve() in reserved:
+            parser.error("--html needs a separate .html destination")
     if args.input:
         try:
             if args.input.resolve() == args.output.resolve():
@@ -128,6 +134,11 @@ def main() -> int:
     completed = [row.domain for row in saved]
     pending = unique_domains(completed + args.domains)[len(unique_domains(completed)):]
     if not pending:
+        if args.html:
+            try:
+                build(args.output, args.html)
+            except (ValueError, OSError) as exc:
+                parser.error(str(exc))
         print("All companies already processed")
         return 0
     if args.provider == "openai" and not os.getenv("OPENAI_API_KEY"):
@@ -154,7 +165,9 @@ def main() -> int:
             finally:
                 browser.close()
         write_results(args.output, results)
-    except (Error, OSError) as exc:
+        if args.html:
+            build(args.output, args.html)
+    except (Error, OSError, ValueError) as exc:
         LOG.error("Could not complete batch: %s", exc)
         return 2
 

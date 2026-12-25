@@ -50,3 +50,14 @@ class WorkflowTests(unittest.TestCase):
         report.write_text('[{"domain":"missing.com"}]')
         with self.assertRaises(ValueError):
             read_results(report)
+
+    def test_completed_resume_builds_dashboard_without_provider(self):
+        from unittest.mock import patch
+        from lead_enrichment.__main__ import main
+        from lead_enrichment.dashboard import SAMPLE
+
+        target = self.root / "brief.html"
+        with patch("sys.argv", ["lead_enrichment", "--resume", "-o", str(SAMPLE),
+                                "--html", str(target)]):
+            self.assertEqual(main(), 0)
+        self.assertIn("postman.com", target.read_text(encoding="utf8"))
