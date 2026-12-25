@@ -31,7 +31,7 @@ $('query').oninput = render;
 
 function render() {
   const visible = visibleRows();
-  $("csv").disabled = $("json").disabled = !visible.length;
+  $("print").disabled = $("csv").disabled = $("json").disabled = !visible.length;
   if (!visible.includes(selected)) selected = visible[0];
   $('count').textContent = visible.length + ' shown';
   metrics();
@@ -239,3 +239,13 @@ $('companies').onkeydown = event => {
     selectRow(target[event.key]);
   }
 };
+
+let collapsed = [];
+window.onbeforeprint = () => {
+  collapsed = [...document.querySelectorAll('details:not([open])')];
+  for (const item of collapsed) item.open = true;
+};
+window.onafterprint = () => {
+  for (const item of collapsed) item.open = false;
+};
+$('print').onclick = () => window.print();
