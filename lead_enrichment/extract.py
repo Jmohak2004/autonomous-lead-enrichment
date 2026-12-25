@@ -454,3 +454,14 @@ class OllamaExtractor:
         except (ValueError, KeyError, TypeError) as exc:
             raise ExtractionFailure("llm_no_result", "Ollama returned invalid structured data") from exc
         return data, (result.get("prompt_eval_count", 0), result.get("eval_count", 0))
+
+
+class DirectoryExtractor:
+    """Extract literal first-party directory entries without model inference."""
+
+    def extract(self, domain: str, sources: list[Source]) -> tuple[Intelligence, None, list[Issue]]:
+        data = Intelligence(company_overview=None, target_audience=None,
+                            contact_points=[], leadership=[])
+        add_public_contacts(data, sources, domain)
+        add_public_leadership(data, sources)
+        return data, None, []

@@ -1,10 +1,9 @@
 """Command-line entry point for a batch of company domains."""
 
 import argparse
-import json
+import csv
 import logging
 import os
-import tempfile
 from collections.abc import Sequence
 from contextlib import ExitStack
 from pathlib import Path
@@ -17,7 +16,10 @@ from playwright.sync_api import Error, sync_playwright
 from pydantic import ValidationError
 
 from .crawl import Crawler, normalize_domain
-from .extract import ExtractionFailure, LeadExtractor, OllamaExtractor, OpenAIExtractor, score
+from .dashboard import build
+from .extract import DirectoryExtractor, ExtractionFailure, LeadExtractor, OllamaExtractor, OpenAIExtractor, score
+from .inputs import read_domains, unique_domains
+from .reports import read_results, summary, write_results
 from .models import Issue, Result
 
 LOG = logging.getLogger("lead_enrichment")
@@ -28,14 +30,24 @@ def failure(domain: str, issues: list[Issue], urls: list[str] | None = None) -> 
                   source_urls=urls or [], issues=issues, usage=None)
 
 
-def run_batch(domains: Sequence[str], crawler: Crawler, extractor: LeadExtractor) -> list[Result]:
-    results: list[Result] = []
+def run_batch(domains: Sequence[str], crawler: Crawler, extractor: LeadExtractor,
+              *, checkpoint: Path | None = None, previous: Sequence[Result] = (),
+              retries: Sequence[Result] = ()) -> list[Result]:
+    results = list(previous)
+    outstanding = {row.domain: row for row in retries}
+
+    def record(row: Result) -> None:
+        results.append(row)
+        outstanding.pop(row.domain, None)
+        if checkpoint:
+            write_results(checkpoint, [*results, *outstanding.values()])
+
     for raw_domain in domains:
         LOG.info("Processing %s", raw_domain)
         try:
             domain = normalize_domain(raw_domain)
         except ValueError as exc:
-            results.append(failure(raw_domain, [Issue(url=None, code="invalid_domain", detail=str(exc))]))
+            record(failure(raw_domain, [Issue(url=None, code="invalid_domain", detail=str(exc))]))
             continue
 
         sources, issues = [], []
@@ -51,7 +63,7 @@ def run_batch(domains: Sequence[str], crawler: Crawler, extractor: LeadExtractor
             status: Literal["ok", "partial", "failed"] = "ok" if completeness else "partial"
             if confidence == 0:
                 issues.append(Issue(url=None, code="no_verified_claims",
-                                    detail="The model produced no claims with verifiable evidence"))
+                                    detail="Extraction produced no claims with verifiable evidence"))
                 status = "failed"
             result = Result(domain=domain, status=status,
                             intelligence=data, data_confidence_score=confidence,
@@ -62,7 +74,7 @@ def run_batch(domains: Sequence[str], crawler: Crawler, extractor: LeadExtractor
             issues.append(Issue(url=None, code=code, detail=detail))
             result = failure(domain, issues, [source.url for source in sources])
 
-        results.append(result)
+        record(result)
         LOG.info("%s: %s, %d sources, confidence %.2f", domain, result.status,
                  len(result.source_urls), result.data_confidence_score)
         if result.usage:
@@ -75,39 +87,60 @@ def run_batch(domains: Sequence[str], crawler: Crawler, extractor: LeadExtractor
     return results
 
 
-def write_results(output: Path, results: list[Result]) -> None:
-    """Replace the report only after the entire JSON file has been written."""
-    output.parent.mkdir(parents=True, exist_ok=True)
-    temporary = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="w", encoding="utf-8", dir=output.parent, delete=False,
-        ) as handle:
-            temporary = Path(handle.name)
-            json.dump([result.model_dump(mode="json") for result in results],
-                      handle, ensure_ascii=False, indent=2, allow_nan=False)
-            handle.write("\n")
-        temporary.replace(output)
-    finally:
-        if temporary is not None:
-            temporary.unlink(missing_ok=True)
-
-
 def main() -> int:
     load_dotenv()
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("domains", nargs="+", help="Company domains (without https://)")
+    parser.add_argument("domains", nargs="*", help="Company domains (without https://)")
+    parser.add_argument("-i", "--input", type=Path, help="Text list or CSV with a domain column")
     parser.add_argument("-o", "--output", type=Path, default=Path("output.json"))
+    parser.add_argument("--html", type=Path, help="Also generate a portable dashboard")
+    parser.add_argument("--resume", action="store_true",
+                        help="Reuse successful output rows and retry failures")
+    parser.add_argument("--checkpoint", action="store_true", help="Save after each company")
     parser.add_argument("--max-pages", type=int, choices=range(1, 11), default=6,
                         metavar="1–10", help="Maximum page attempts per company (default: 6)")
     parser.add_argument("--timeout-ms", type=int, default=12_000, help="Page navigation timeout")
-    parser.add_argument("--provider", choices=["openai", "ollama"], default="openai")
+    parser.add_argument("--provider", choices=["openai", "ollama", "directory"], default="openai")
     parser.add_argument("--model", help="Override the selected provider's default model")
     parser.add_argument("--browser-channel", choices=["chromium", "chrome", "msedge"],
                         help="Use an installed browser channel instead of bundled Chromium")
     args = parser.parse_args()
+    if args.html:
+        reserved = [path.resolve() for path in (args.input, args.output) if path]
+        if args.html.suffix.lower() != ".html" or args.html.resolve() in reserved:
+            parser.error("--html needs a separate .html destination")
+    if args.input:
+        try:
+            if args.input.resolve() == args.output.resolve():
+                parser.error("Input and output must be different files")
+            args.domains.extend(read_domains(args.input))
+        except (OSError, ValueError, csv.Error) as exc:
+            parser.error(str(exc))
+    saved, retries = [], []
+    if args.resume:
+        try:
+            for row in read_results(args.output):
+                if row.status == "failed":
+                    retries.append(row)
+                else:
+                    saved.append(row)
+        except (OSError, ValueError) as exc:
+            parser.error(str(exc))
+    args.domains = [row.domain for row in retries] + args.domains
+    if not args.domains and not saved:
+        parser.error("Provide domains or --input")
     if args.timeout_ms <= 0:
         parser.error("--timeout-ms must be positive")
+    completed = [row.domain for row in saved]
+    pending = unique_domains(completed + args.domains)[len(unique_domains(completed)):]
+    if not pending:
+        if args.html:
+            try:
+                build(args.output, args.html)
+            except (ValueError, OSError) as exc:
+                parser.error(str(exc))
+        print("All companies already processed")
+        return 0
     if args.provider == "openai" and not os.getenv("OPENAI_API_KEY"):
         parser.error("Set OPENAI_API_KEY in the environment or .env")
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
@@ -115,7 +148,9 @@ def main() -> int:
     try:
         with ExitStack() as stack:
             extractor: LeadExtractor
-            if args.provider == "openai":
+            if args.provider == "directory":
+                extractor = DirectoryExtractor()
+            elif args.provider == "openai":
                 client = stack.enter_context(OpenAI(timeout=45.0, max_retries=2))
                 extractor = OpenAIExtractor(client, args.model or os.getenv("OPENAI_MODEL", "gpt-4.1-mini"))
             else:
@@ -125,14 +160,18 @@ def main() -> int:
             browser = playwright.chromium.launch(headless=True, channel=args.browser_channel)
             try:
                 crawler = Crawler(browser, max_pages=args.max_pages, timeout_ms=args.timeout_ms)
-                results = run_batch(args.domains, crawler, extractor)
+                results = run_batch(pending, crawler, extractor, previous=saved, retries=retries,
+                                    checkpoint=args.output if args.checkpoint else None)
             finally:
                 browser.close()
         write_results(args.output, results)
-    except (Error, OSError) as exc:
+        if args.html:
+            build(args.output, args.html)
+    except (Error, OSError, ValueError) as exc:
         LOG.error("Could not complete batch: %s", exc)
         return 2
 
+    LOG.info("%s", summary(results))
     LOG.info("Wrote %d records to %s", len(results), args.output)
     return 0 if any(result.status != "failed" for result in results) else 1
 

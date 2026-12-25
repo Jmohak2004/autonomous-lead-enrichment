@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Trace · Lead intelligence</title>
+<style>{{style.css}}</style>
+<header><div class="wrap line"><strong class="brand">◩ Trace</strong><span id="label">{{label}}</span><button id="load">Open JSON</button><input hidden type="file" id="file" accept=".json"></div></header>
+<main class="wrap">
+<h1>Lead intelligence</h1>
+<p id="error" role="alert"></p>
+<div id="metrics"></div>
+<section id="controls" class="line"><input type="search" id="query" aria-label="Search leads" placeholder="Search companies, people, evidence…">
+<select id="filter" aria-label="Filter leads">
+<option value="">All leads</option><option value="saved">Shortlist</option><option value="ok">Complete</option>
+<option value="partial">Partial</option><option value="failed">Failed</option>
+<option value="email">Has email</option><option value="gap">Missing audience</option>
+</select>
+<select id="sort" aria-label="Sort leads"><option value="">Report order</option>
+<option value="coverage">Highest coverage</option><option value="name">Domain A–Z</option></select>
+<small id="count" role="status"></small></section>
+<div class="line exports"><button id="print">Print profile</button><small>Export visible leads</small><button id="json">JSON</button><button id="csv">CSV</button></div>
+<div class="workspace"><nav aria-label="Companies" id="companies"></nav><article id="detail"></article></div>
+</main>
+<script type="application/json" id="report">{{data}}</script>
+<script>{{app.js}}</script>
+</html>

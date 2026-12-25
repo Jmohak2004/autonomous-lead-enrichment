@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Trace · Lead intelligence</title>
+<style>* {box-sizing:border-box}
+:root {--ink:#142d30;--muted:#54686c;--edge:#d9e3e2;--teal:#006b5a}
+body {margin:0;background:#f3f6f5;color:var(--ink);font:15px/1.55 system-ui,sans-serif}
+.wrap {width:min(1180px,94%);margin:auto}
+header {background:#102d30;color:white}
+.line {display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header .wrap {padding:15px 0}
+.brand {font-size:23px;letter-spacing:-1px;color:#9ff7d7;margin-right:auto}
+#label {font-size:13px;overflow-wrap:anywhere}
+h1,h2 {letter-spacing:-.045em;line-height:1.15}
+h1 {font-size:clamp(30px,4vw,44px);margin:34px 0 24px}
+h2 {font-size:30px;margin:0}
+.workspace {display:grid;grid-template-columns:minmax(295px,32%) minmax(0,1fr);gap:20px;align-items:start;margin:20px 0 64px}
+article,nav,#metrics {background:white;border:1px solid var(--edge);border-radius:16px;overflow-wrap:anywhere}
+article {padding:clamp(16px,3vw,34px)}
+nav {padding:8px;max-height:68vh;overflow:auto}
+button,input,select {font:inherit;color:inherit;border:1px solid #bdcdca;background:white;border-radius:9px;padding:9px 14px;max-width:100%}
+button,select,summary {cursor:pointer}
+button:hover {background:#eff9f6}
+:focus-visible {outline:3px solid #2286d2;outline-offset:1px}
+nav button {display:block;width:100%;padding:16px;text-align:left;border-color:transparent}
+nav button[aria-pressed=true] {background:#e2f7ef;border-color:#70b7a6;color:#005c4c}
+nav b {font-size:17px;flex:1}
+small,.muted {color:var(--muted);font-size:13px}
+.pill {font-size:12px;text-transform:capitalize;border-radius:20px;padding:3px 10px;background:#fff2d1;color:#865400}
+.ok {background:#dcfaed;color:#006048}
+.failed {background:#ffe3dd;color:#982c21}
+@media(max-width:750px) {
+  .workspace {grid-template-columns:100%}
+  nav {max-height:240px}
+}
+#metrics {display:grid;grid-template-columns:repeat(4,1fr);margin-bottom:22px}
+#metrics div {padding:16px 24px;border-left:1px solid var(--edge)}
+#metrics strong {display:block;font-size:27px;letter-spacing:-1px}
+@media(max-width:600px) {#metrics {grid-template-columns:1fr 1fr}}
+h3 {font-size:16px;margin:24px 0 8px;border-top:1px solid var(--edge);padding-top:18px}
+details {margin-top:8px;font-size:14px}
+summary,a {color:var(--teal);font-weight:600}
+blockquote {margin:10px 0;padding:14px;background:#f2f7f6;white-space:pre-wrap;border-left:3px solid #70b7a6}
+.entry {padding:10px 0} .entry + .entry {border-top:1px dashed var(--edge)}
+.coverage {background:#eff8f6;padding:12px 16px;border-radius:10px;margin-top:18px}
+#query {flex:1;min-width:min(270px,100%)}
+#save {margin-left:auto;color:var(--teal)} #save[aria-pressed=true] {background:#fff3d4;color:#755000}
+.exports {justify-content:flex-end;margin-top:12px} .exports button {padding:5px 14px;font-size:14px}
+#load {color:var(--ink);background:#a2f7da;font-weight:600} #error {color:#972816}
+#print {margin-right:auto}
+@media print {
+  body,header {background:white;color:black}
+  .brand {color:black}
+  h1,nav,#controls,.exports,#metrics,button,#error {display:none}
+  .workspace {display:block}
+  article {border:none;padding:0}
+  h3,summary {break-after:avoid}
+  .entry,blockquote {break-inside:avoid}
+  a {color:black}
+}
+</style>
+<header><div class="wrap line"><strong class="brand">◩ Trace</strong><span id="label">Sample report</span><button id="load">Open JSON</button><input hidden type="file" id="file" accept=".json"></div></header>
+<main class="wrap">
+<h1>Lead intelligence</h1>
+<p id="error" role="alert"></p>
+<div id="metrics"></div>
+<section id="controls" class="line"><input type="search" id="query" aria-label="Search leads" placeholder="Search companies, people, evidence…">
+<select id="filter" aria-label="Filter leads">
+<option value="">All leads</option><option value="saved">Shortlist</option><option value="ok">Complete</option>
+<option value="partial">Partial</option><option value="failed">Failed</option>
+<option value="email">Has email</option><option value="gap">Missing audience</option>
+</select>
+<select id="sort" aria-label="Sort leads"><option value="">Report order</option>
+<option value="coverage">Highest coverage</option><option value="name">Domain A–Z</option></select>
+<small id="count" role="status"></small></section>
+<div class="line exports"><button id="print">Print profile</button><small>Export visible leads</small><button id="json">JSON</button><button id="csv">CSV</button></div>
+<div class="workspace"><nav aria-label="Companies" id="companies"></nav><article id="detail"></article></div>
+</main>
+<script type="application/json" id="report">[{"domain": "postman.com", "status": "partial", "intelligence": {"company_overview": {"value": "Postman is an API platform designed to simplify each step of the API lifecycle and enhance collaboration among developers. It offers tools for API development, testing, and management, aiming to accelerate the creation of better APIs.", "evidence": {"url": "https://www.postman.com/", "quote": "An agent in one checkout finds 129 services. With the Context Graph, it finds 498.\nservices in the checkout\n129\n+ Context Graph\n498\nA\nin this checkout\nB\nin other repos across your org\n221\nC\nwithout a repo of their own\n140\nD\ninside other services' repos\n8\nRead report (PDF)\nSecure by design with Passport\nPassport lets people, services, and agents call APIs\nwithout ever holding the secret.\nLearn about Passport\n01"}}, "target_audience": null, "contact_points": [{"value": "info@postman.com", "evidence": {"url": "https://www.postman.com/company/about-postman/", "quote": "info@postman.com \u2014 mailto:info@postman.com\ninfo-jp@postman.com \u2014 mailto:info-jp@postman.com\nAbout Postman\nPostman is an API platform for building and using APIs. Postman simplifies each step of the API lifecycle and streamlines collaboration so you can create better APIs\u2014faster.\nThe founders"}}, {"value": "info-jp@postman.com", "evidence": {"url": "https://www.postman.com/company/about-postman/", "quote": "info@postman.com \u2014 mailto:info@postman.com\ninfo-jp@postman.com \u2014 mailto:info-jp@postman.com\nAbout Postman\nPostman is an API platform for building and using APIs. Postman simplifies each step of the API lifecycle and streamlines collaboration so you can create better APIs\u2014faster.\nThe founders"}}, {"value": "help@postman.com", "evidence": {"url": "https://www.postman.com/company/contact-sales/", "quote": "help@postman.com \u2014 mailto:help@postman.com\nContact sales\nTell us a little bit more about your organization and we'll get in touch with you. You can also reach our sales team directly by phone at (888) 616-1665.\nLooking for support? Visit the Postman Support Center or email help@postman.com\nPartners requesting a quote or deal registration should submit their request through the Partner Portal."}}], "leadership": [{"name": "Abhijit Kane", "title": "Co-Founder", "linkedin_url": "https://in.linkedin.com/in/abhijitkane", "evidence": {"url": "https://www.postman.com/company/about-postman/", "quote": "The founders\nPostman started simply as a side project to solve a specific problem: Abhinav Asthana, Postman's CEO and co-founder, set out to create a tool that would simplify the API testing process. As the tool's usage quickly exploded, Abhinav recruited two of his former colleagues, Ankit Sobti and Abhijit Kane, to help him create Postman, Inc. Postman is now the world's leading API platform, and the three founders still lead the company to this day."}}, {"name": "Abhinav Asthana", "title": "CEO/Co-Founder", "linkedin_url": "https://www.linkedin.com/in/abhinavasthana", "evidence": {"url": "https://www.postman.com/company/press-media/", "quote": "Abhinav Asthana\nCEO/Co-Founder"}}, {"name": "Ankit Sobti", "title": "CTO/Co-Founder", "linkedin_url": "https://www.linkedin.com/in/ankit-sobti", "evidence": {"url": "https://www.postman.com/company/press-media/", "quote": "Ankit Sobti\nCTO/Co-Founder"}}]}, "data_confidence_score": 0.75, "source_urls": ["https://www.postman.com/", "https://www.postman.com/company/press-media/", "https://www.postman.com/company/about-postman/", "https://www.postman.com/company/contact-sales/", "https://www.postman.com/company/contact-us/", "https://www.postman.com/pricing/"], "issues": [{"url": "https://www.postman.com/company/press-media/", "code": "unverified_evidence", "detail": "Omitted unsupported leader"}, {"url": "https://www.postman.com/company/press-media/", "code": "unverified_evidence", "detail": "Omitted unsupported leader"}], "usage": {"model": "ollama:qwen2.5:7b", "input_tokens": 5164, "cached_input_tokens": 0, "output_tokens": 331, "estimated_cost_usd": null}}, {"domain": "supabase.com", "status": "partial", "intelligence": {"company_overview": {"value": "Build in a weekend, scale to millions with a full Postgres database, adding Authentication, Data APIs, Edge Functions, Realtime Data, Storage, and Vector embeddings. Start your project with a ready-to-use Postgres database and Supabase's platform, which integrates best-of-breed products for a complete backend solution.", "evidence": {"url": "https://supabase.com/", "quote": "Build in a weekend\nScale to millions\nStart your project with a Postgres database. Add Authentication, Data APIs, Edge Functions, Realtime Data, Storage, and Vector embeddings.\nStart your project\nRequest a demo\nPostgres Database\nEvery project is a full Postgres database, the world's most trusted relational database.\n100% portable\nBuilt-in Auth with RLS\nEasy to extend\nAuthentication\nAdd user sign ups and logins,"}}, "target_audience": null, "contact_points": [{"value": "legal@supabase.com", "evidence": {"url": "https://supabase.com/contact-us", "quote": "legal@supabase.com \u2014 mailto:legal@supabase.com\nprivacy@supabase.com \u2014 mailto:privacy@supabase.com\nabuse@supabase.com \u2014 mailto:abuse@supabase.com\nsecurity@supabase.com \u2014 mailto:security@supabase.com\nhelp-events@supabase.com \u2014 mailto:help-events@supabase.com\nContact Us\nNeed help? Want to report something? Have a legal question?\nUse the right channel below so we can get you to the right team quickly.\nLegal\nlegal@supabase.com"}}, {"value": "privacy@supabase.com", "evidence": {"url": "https://supabase.com/contact-us", "quote": "legal@supabase.com \u2014 mailto:legal@supabase.com\nprivacy@supabase.com \u2014 mailto:privacy@supabase.com\nabuse@supabase.com \u2014 mailto:abuse@supabase.com\nsecurity@supabase.com \u2014 mailto:security@supabase.com\nhelp-events@supabase.com \u2014 mailto:help-events@supabase.com\nContact Us\nNeed help? Want to report something? Have a legal question?\nUse the right channel below so we can get you to the right team quickly.\nLegal\nlegal@supabase.com"}}, {"value": "abuse@supabase.com", "evidence": {"url": "https://supabase.com/contact-us", "quote": "legal@supabase.com \u2014 mailto:legal@supabase.com\nprivacy@supabase.com \u2014 mailto:privacy@supabase.com\nabuse@supabase.com \u2014 mailto:abuse@supabase.com\nsecurity@supabase.com \u2014 mailto:security@supabase.com\nhelp-events@supabase.com \u2014 mailto:help-events@supabase.com\nContact Us\nNeed help? Want to report something? Have a legal question?\nUse the right channel below so we can get you to the right team quickly.\nLegal\nlegal@supabase.com"}}, {"value": "security@supabase.com", "evidence": {"url": "https://supabase.com/contact-us", "quote": "legal@supabase.com \u2014 mailto:legal@supabase.com\nprivacy@supabase.com \u2014 mailto:privacy@supabase.com\nabuse@supabase.com \u2014 mailto:abuse@supabase.com\nsecurity@supabase.com \u2014 mailto:security@supabase.com\nhelp-events@supabase.com \u2014 mailto:help-events@supabase.com\nContact Us\nNeed help? Want to report something? Have a legal question?\nUse the right channel below so we can get you to the right team quickly.\nLegal\nlegal@supabase.com"}}, {"value": "help-events@supabase.com", "evidence": {"url": "https://supabase.com/contact-us", "quote": "legal@supabase.com \u2014 mailto:legal@supabase.com\nprivacy@supabase.com \u2014 mailto:privacy@supabase.com\nabuse@supabase.com \u2014 mailto:abuse@supabase.com\nsecurity@supabase.com \u2014 mailto:security@supabase.com\nhelp-events@supabase.com \u2014 mailto:help-events@supabase.com\nContact Us\nNeed help? Want to report something? Have a legal question?\nUse the right channel below so we can get you to the right team quickly.\nLegal\nlegal@supabase.com"}}], "leadership": []}, "data_confidence_score": 0.5, "source_urls": ["https://supabase.com/", "https://supabase.com/company", "https://supabase.com/contact-us", "https://supabase.com/contact/sales", "https://supabase.com/pricing", "https://supabase.com/support"], "issues": [{"url": "https://supabase.com/company", "code": "unverified_evidence", "detail": "Omitted unsupported leader"}, {"url": "https://supabase.com/company", "code": "unverified_evidence", "detail": "Omitted unsupported leader not identified as part of the company"}, {"url": "https://supabase.com/company", "code": "unverified_evidence", "detail": "Omitted unsupported leader not identified as part of the company"}, {"url": "https://supabase.com/company", "code": "unverified_evidence", "detail": "Omitted unsupported leader not identified as part of the company"}], "usage": {"model": "ollama:qwen2.5:7b", "input_tokens": 4464, "cached_input_tokens": 0, "output_tokens": 412, "estimated_cost_usd": null}}, {"domain": "vapi.ai", "status": "partial", "intelligence": {"company_overview": {"value": "Vapi.ai offers a platform for building, deploying, and improving voice agents, enabling fast iteration and high-quality customer support. Their platform supports unified orchestration, real-time monitoring, and enterprise-grade configurability for scalable voice agent deployment.", "evidence": {"url": "https://vapi.ai/", "quote": "One platform for all your voice agents.\nOrchestration, real-time monitoring, and enterprise-grade configurability built for scale.\nBuild, test, and deploy in minutes.\nConfigure everything from voice and conversation flow, to telephony and integrations. Vapi handles the infrastructure so you can go from prompt to production fast.\nShip better agents. Faster. Every time."}}, "target_audience": {"value": "builders", "evidence": {"url": "https://vapi.ai/", "quote": "Recursive self-improvement is here. Get early access to Agent LoopJoin the waitlist\nVoice agents\nfor builders\nYour agents, your rules. Build, deploy, and improve voice agents as fast as you ship.\nGet started\nBuild with MCP\nCustomer Support\nStart call\nMic permissions needed"}}, "contact_points": [{"value": "support@vapi.ai", "evidence": {"url": "https://docs.vapi.ai/support", "quote": "support@vapi.ai \u2014 mailto:support@vapi.ai\nSkip to navigation\nOn this page\nSupport options\nFeature requests and bug reports\nAdditional resources\nResources\nSupport\nCopy page\nFind support channels, response commitments, feedback options, and additional resources\nThe Success Package details on this page apply to subscriptions using the current pricing model. If you use legacy pricing, your existing support terms continue to apply."}}], "leadership": []}, "data_confidence_score": 0.75, "source_urls": ["https://vapi.ai/", "https://vapi.ai/pricing", "https://docs.vapi.ai/support", "https://docs.vapi.ai/observability/evals-pricing", "https://docs.vapi.ai/observability/simulations-pricing", "https://vapi.ai/customers"], "issues": [{"url": "https://vapi.ai/", "code": "unverified_evidence", "detail": "Omitted unsupported leader not identified as part of the company"}], "usage": {"model": "ollama:qwen2.5:7b", "input_tokens": 5061, "cached_input_tokens": 0, "output_tokens": 189, "estimated_cost_usd": null}}]</script>
+<script>'use strict';
+const $ = id => document.getElementById(id);
+const esc = value => String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;')
+  .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+const percent = n => Math.round(n * 100) + '%';
+let rows = [];
+const saved = new Set();
+let selected = visibleRows()[0];
+
+const badge = row => `<span class="pill ${esc(row.status)}">${esc(row.status)}</span>`;
+
+const index = new WeakMap();
+
+function searchable(row) {
+  if (!index.has(row)) {
+    const data = row.intelligence;
+    const fields = [row.domain, ...row.source_urls];
+    if (data) {
+      const claims = [data.company_overview, data.target_audience,
+        ...data.contact_points, ...data.leadership];
+      for (const item of claims.filter(Boolean)) {
+        fields.push(item.value, item.name, item.title, item.evidence.quote);
+      }
+    }
+    index.set(row, fields.join(' ').toLowerCase());
+  }
+  return index.get(row);
+}
+
+function visibleRows() {
+  const term = $('query').value.trim().toLowerCase();
+  const filter = $('filter').value;
+  const matches = row => !filter || (filter === 'saved' && saved.has(row)) || filter === row.status ||
+    (filter === 'email' && row.intelligence?.contact_points.length) ||
+    (filter === 'gap' && !row.intelligence?.target_audience);
+  const result = rows.filter(row => matches(row) && (!term || searchable(row).includes(term)));
+  if ($('sort').value === 'name') result.sort((a, b) => a.domain.localeCompare(b.domain));
+  if ($('sort').value === 'coverage') {
+    result.sort((a, b) => b.data_confidence_score - a.data_confidence_score);
+  }
+  return result;
+}
+
+$('sort').onchange = render;
+$('filter').onchange = render;
+$('query').oninput = render;
+
+function render() {
+  const visible = visibleRows();
+  $("print").disabled = $("csv").disabled = $("json").disabled = !visible.length;
+  if (!visible.includes(selected)) selected = visible[0];
+  $('count').textContent = visible.length + ' shown · ' + saved.size + ' shortlisted';
+  $('companies').innerHTML = visible.map((row, i) => `
+    <button data-index="${i}" aria-pressed="${selected === row}">
+      <span class="line"><b>${saved.has(row) ? '★ ' : ''}${esc(row.domain)}</b>${badge(row)}</span>
+      <small>${percent(row.data_confidence_score)} coverage · ${row.source_urls.length} sources</small>
+    </button>`).join('');
+  $('detail').innerHTML = selected ? profile(selected) : 'No matching leads. Clear search or choose All leads.';
+
+}
+
+$('companies').onclick = event => {
+  const button = event.target.closest('button');
+  if (button) {
+    selectRow(Number(button.dataset.index));
+  }
+};
+
+function metrics() {
+  const sum = fn => rows.reduce((total, row) => total + fn(row), 0);
+  const stats = [
+    ['Companies', rows.length],
+    ['Mean coverage', percent(sum(r => r.data_confidence_score) / (rows.length || 1))],
+    ['With email', rows.filter(r => r.intelligence?.contact_points.length).length],
+    ['Pages collected', sum(r => r.source_urls.length)]
+  ];
+  $('metrics').innerHTML = stats.map(([label, value]) =>
+    `<div><small>${label}</small><strong>${value}</strong></div>`).join('');
+}
+
+function link(url, label = url) {
+  try {
+    const target = new URL(url);
+    if (target.protocol === 'https:' && !target.username && !target.password) {
+      return `<a href="${esc(target.href)}" target="_blank" rel="noreferrer">${esc(label)} ↗</a>`;
+    }
+  } catch {}
+  return esc(label);
+}
+
+function evidence(claim) {
+  const {quote, url} = claim.evidence;
+  return `<details><summary>View evidence</summary>
+    <blockquote>${esc(quote)}</blockquote>${link(url)}</details>`;
+}
+
+function profile(row) {
+  const data = row.intelligence;
+  const claim = (title, item) => `<h3>${title}</h3>${item
+    ? esc(item.value) + evidence(item) : '<small>No supported finding</small>'}`;
+  return `<div class="line"><h2>${esc(row.domain)}</h2>${badge(row)}
+    <button id="save" aria-pressed="${saved.has(row)}">${saved.has(row) ? '★ Shortlisted' : '☆ Shortlist'}</button></div>
+    ${coverage(row)}
+    ${audit(row)}
+    ${usage(row.usage)}
+    ${claim('Company overview', data?.company_overview)}
+    ${claim('Target audience', data?.target_audience)}${contacts(data?.contact_points)}${people(data?.leadership)}`;
+}
+
+function contacts(items = []) {
+  return '<h3>Public email</h3>' + (items.map(item =>
+    `<div class="entry"><b>${esc(item.value)}</b>${evidence(item)}</div>`
+  ).join('') || '<small>No published address found</small>');
+}
+
+function people(items = []) {
+  return '<h3>Leadership</h3>' + (items.map(item => `
+    <div class="entry"><div class="line"><b>${esc(item.name)}</b>
+      ${esc(item.title)} ${item.linkedin_url ? link(item.linkedin_url, 'LinkedIn') : ''}
+    </div>${evidence(item)}</div>`).join('') || '<small>No supported leader found</small>');
+}
+
+function coverage(row) {
+  const d = row.intelligence;
+  const fields = [
+    ['Overview', 35, d?.company_overview], ['Audience', 25, d?.target_audience],
+    ['Email', 15, d?.contact_points.length], ['Leadership', 20, d?.leadership.length],
+    ['LinkedIn', 5, d?.leadership.some(p => p.linkedin_url)]
+  ];
+  return `<details class="coverage"><summary>${percent(row.data_confidence_score)} evidence coverage</summary>
+    <small>Points for available fields. Coverage does not predict accuracy or buying intent.</small>
+    ${fields.map(([label, points, found]) =>
+      `<div>${found ? '✓' : '–'} ${label} · ${found ? points : 0}/${points}</div>`).join('')}
+    </details>`;
+}
+
+function audit(row) {
+  return `<details ${row.status === 'failed' ? 'open' : ''}>
+    <summary>${row.source_urls.length} sources · ${row.issues.length} issues</summary>
+    ${row.issues.map(issue => `<p><b>${esc(issue.code)}</b> · ${esc(issue.detail)}
+      ${issue.url ? link(issue.url) : ''}</p>`).join('')}
+    ${row.source_urls.map(url => `<div>${link(url)}</div>`).join('')}</details>`;
+}
+
+function usage(stats) {
+  if (!stats) return '';
+  const cost = stats.estimated_cost_usd;
+  return `<details><summary>Model usage · ${esc(stats.model)}</summary>
+    ${Number(stats.input_tokens)} input (${Number(stats.cached_input_tokens)} cached) ·
+    ${Number(stats.output_tokens)} output ·
+    ${cost == null ? 'Cost unavailable' : 'Estimated $' + Number(cost).toFixed(6)}</details>`;
+}
+
+$('detail').onclick = event => {
+  if (event.target.id !== 'save') return;
+  if (saved.has(selected)) saved.delete(selected);
+  else saved.add(selected);
+  render();
+  $('save')?.focus({preventScroll:true});
+};
+
+function download(extension, mime, text) {
+  const anchor = document.createElement('a');
+  anchor.href = URL.createObjectURL(new Blob([text], {type:mime}));
+  anchor.download = 'trace-leads.' + extension;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(anchor.href), 30000);
+}
+$('json').onclick = () => download('json', 'application/json', JSON.stringify(visibleRows(), null, 2));
+
+function csvCell(value) {
+  let text = String(value ?? '');
+  if (/^\s*[=+@-]|^[\t\r\n]/.test(text)) text = "'" + text;
+  return '"' + text.replaceAll('"', '""') + '"';
+}
+
+$('csv').onclick = () => {
+  const table = [['domain', 'status', 'coverage', 'overview', 'audience', 'emails', 'leaders', 'sources']];
+  for (const row of visibleRows()) {
+    const d = row.intelligence;
+    table.push([row.domain, row.status, percent(row.data_confidence_score),
+      d?.company_overview?.value, d?.target_audience?.value,
+      d?.contact_points.map(c => c.value).join(' | '),
+      d?.leadership.map(p => p.name + ' · ' + p.title).join(' | '), row.source_urls.join(' | ')]);
+  }
+  download('csv', 'text/csv;charset=utf-8', '\uFEFF' +
+    table.map(line => line.map(csvCell).join(',')).join('\r\n'));
+};
+
+function validRow(row) {
+  const string = value => typeof value === 'string';
+  const list = (values, check) => Array.isArray(values) && values.every(check);
+  const evidence = item => string(item?.evidence?.quote) && string(item.evidence.url);
+  const claim = item => evidence(item) && string(item.value);
+  const d = row?.intelligence;
+  const score = row?.data_confidence_score;
+  return string(row?.domain) && ['ok', 'partial', 'failed'].includes(row.status) &&
+    Number.isFinite(score) && score >= 0 && score <= 1 &&
+    list(row.source_urls, string) &&
+    list(row.issues, i => string(i?.code) && string(i.detail) && (i.url === null || string(i.url))) &&
+    (row.usage == null || (string(row.usage.model) &&
+      ['input_tokens', 'cached_input_tokens', 'output_tokens'].every(k => Number.isFinite(row.usage[k])) &&
+      (row.usage.estimated_cost_usd == null || Number.isFinite(row.usage.estimated_cost_usd)))) &&
+    (d === null ? row.status === 'failed' : d &&
+      [d.company_overview, d.target_audience].every(c => c === null || claim(c)) &&
+      list(d.contact_points, claim) && list(d.leadership, p =>
+        evidence(p) && string(p.name) && string(p.title) &&
+        (p.linkedin_url === null || string(p.linkedin_url))));
+}
+
+function loadReport(text, label) {
+  try {
+    const data = JSON.parse(text);
+    if (!Array.isArray(data) || !data.length || !data.every(validRow)) throw Error();
+    rows = data;
+    selected = rows[0];
+    saved.clear();
+    metrics();
+    $('query').value = $('sort').value = $('filter').value = '';
+    $('error').textContent = '';
+    $('label').textContent = label;
+    render();
+  } catch {
+    $('error').textContent = 'Choose a nonempty JSON report from the enrichment CLI.';
+  }
+}
+
+$('load').onclick = () => $('file').click();
+$('file').onchange = async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  event.target.value = '';
+  try {
+    loadReport(await file.text(), file.name);
+  } catch {
+    $('error').textContent = 'Could not read the selected file.';
+  }
+};
+loadReport($('report').textContent, $('label').textContent);
+
+function selectRow(index) {
+  const row = visibleRows()[index];
+  if (!row) return;
+  selected = row;
+  render();
+  $('companies').children[index].focus({preventScroll:true});
+  $('companies').children[index].scrollIntoView({block:'nearest'});
+}
+
+$('companies').onkeydown = event => {
+  const index = Number(event.target.dataset.index);
+  const target = {ArrowDown:index + 1, ArrowUp:index - 1, Home:0, End:visibleRows().length - 1};
+  if (Object.hasOwn(target, event.key)) {
+    event.preventDefault();
+    selectRow(target[event.key]);
+  }
+};
+
+let collapsed = [];
+window.onbeforeprint = () => {
+  collapsed = [...document.querySelectorAll('details:not([open])')];
+  for (const item of collapsed) item.open = true;
+};
+window.onafterprint = () => {
+  for (const item of collapsed) item.open = false;
+};
+$('print').onclick = () => window.print();
+</script>
+</html>
