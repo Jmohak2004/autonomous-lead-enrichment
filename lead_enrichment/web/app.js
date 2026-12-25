@@ -31,6 +31,7 @@ $('query').oninput = render;
 
 function render() {
   const visible = visibleRows();
+  $("json").disabled = !visible.length;
   if (!visible.includes(selected)) selected = visible[0];
   $('count').textContent = visible.length + ' shown';
   metrics();
@@ -144,3 +145,12 @@ $('detail').onclick = event => {
   render();
   $('save')?.focus({preventScroll:true});
 };
+
+function download(extension, mime, text) {
+  const anchor = document.createElement('a');
+  anchor.href = URL.createObjectURL(new Blob([text], {type:mime}));
+  anchor.download = 'trace-leads.' + extension;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(anchor.href), 30000);
+}
+$('json').onclick = () => download('json', 'application/json', JSON.stringify(visibleRows(), null, 2));
