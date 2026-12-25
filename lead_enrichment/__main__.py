@@ -18,7 +18,7 @@ from playwright.sync_api import Error, sync_playwright
 from pydantic import ValidationError
 
 from .crawl import Crawler, normalize_domain
-from .extract import ExtractionFailure, LeadExtractor, OllamaExtractor, OpenAIExtractor, score
+from .extract import DirectoryExtractor, ExtractionFailure, LeadExtractor, OllamaExtractor, OpenAIExtractor, score
 from .inputs import read_domains, unique_domains
 from .models import Issue, Result
 
@@ -53,7 +53,7 @@ def run_batch(domains: Sequence[str], crawler: Crawler, extractor: LeadExtractor
             status: Literal["ok", "partial", "failed"] = "ok" if completeness else "partial"
             if confidence == 0:
                 issues.append(Issue(url=None, code="no_verified_claims",
-                                    detail="The model produced no claims with verifiable evidence"))
+                                    detail="Extraction produced no claims with verifiable evidence"))
                 status = "failed"
             result = Result(domain=domain, status=status,
                             intelligence=data, data_confidence_score=confidence,
@@ -104,7 +104,7 @@ def main() -> int:
     parser.add_argument("--max-pages", type=int, choices=range(1, 11), default=6,
                         metavar="1–10", help="Maximum page attempts per company (default: 6)")
     parser.add_argument("--timeout-ms", type=int, default=12_000, help="Page navigation timeout")
-    parser.add_argument("--provider", choices=["openai", "ollama"], default="openai")
+    parser.add_argument("--provider", choices=["openai", "ollama", "directory"], default="openai")
     parser.add_argument("--model", help="Override the selected provider's default model")
     parser.add_argument("--browser-channel", choices=["chromium", "chrome", "msedge"],
                         help="Use an installed browser channel instead of bundled Chromium")
@@ -127,7 +127,9 @@ def main() -> int:
     try:
         with ExitStack() as stack:
             extractor: LeadExtractor
-            if args.provider == "openai":
+            if args.provider == "directory":
+                extractor = DirectoryExtractor()
+            elif args.provider == "openai":
                 client = stack.enter_context(OpenAI(timeout=45.0, max_retries=2))
                 extractor = OpenAIExtractor(client, args.model or os.getenv("OPENAI_MODEL", "gpt-4.1-mini"))
             else:
